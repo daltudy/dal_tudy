@@ -74,8 +74,9 @@ textarea{min-height:96px;font-size:13px;resize:vertical;word-break:break-all}
 .words .n{color:var(--mute);font-size:13px;padding-top:4px;text-align:right}
 .en{font:700 21px/1.2 "Source Serif 4",Georgia,serif;overflow-wrap:anywhere}
 .ko{grid-column:2;color:var(--ink);font-size:15px}
-.hide .ko{color:transparent;background:var(--line);border-radius:6px;user-select:none}
-.hide li.show .ko{color:var(--ink);background:none}
+.hide .ko .mt{color:transparent;background:var(--line);border-radius:6px;user-select:none}
+.hide li.show .ko .mt{color:var(--ink);background:none}
+.ko .pos{margin-left:0;margin-right:6px;vertical-align:1px}.mg{margin-right:8px}.fb .ko{display:block;margin-top:2px}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--bg);color:var(--mute)}
 .tag.new{color:var(--acc)}.tag.rev{color:var(--ng)}
 .qword{font:700 clamp(38px,11vw,54px)/1.1 "Source Serif 4",Georgia,serif;text-align:center;margin:28px 0 30px;overflow-wrap:anywhere}
@@ -205,10 +206,11 @@ function hl(i){ const w=WORDS[i][0], ex=esc(WORDS[i][3]); const toks=w.toLowerCa
   for(const c of cands){ const re=new RegExp('\\b('+c.replace(/[^a-z]/g,'')+'[a-z]*)','i'); if(re.test(ex)) return ex.replace(re,'<b>$1</b>'); }
   return ex; }
 function posTag(i){ const p=WORDS[i][6]; return p?`<span class="pos">${esc(p)}</span>`:''; }
+function meanHtml(i){ const g=WORDS[i][8]||[[WORDS[i][6],WORDS[i][1]]]; return g.map(([p,t])=>`<span class="mg">${p?`<span class="pos">${esc(p)}</span>`:''}<span class="mt">${esc(t)}</span></span>`).join(' '); }
 function formsLine(i){ let f=WORDS[i][7]; if(!f) return ''; const irr=f[0]==='*'; if(irr) f=f.slice(1); return `<div class="forms">과거 · 과거분사 <b class="${irr?'irr':''}">${esc(f)}</b>${irr?'<span class="irr-tag">불규칙</span>':''}</div>`; }
 function noteBox(i){ const n=WORDS[i][5]; return n?`<div class="note-box"><span>표현·주의</span>${esc(n)}</div>`:''; }
 function exsBlock(i){ return `<span class="exs">${formsLine(i)}${hl(i)}<br><span class="mute">${esc(WORDS[i][4])}</span>${noteBox(i)}</span>`; }
-function exBlock(i){ const [,,,ex,ko]=WORDS[i]; const m=posTag(i)+formsLine(i); return `${m?`<div class="meta">${m}</div>`:''}<div class="ex"><div class="ex-en">${hl(i)}</div><div class="ex-ko">${esc(ko)}</div></div>${noteBox(i)}`; }
+function exBlock(i){ const [,,,ex,ko]=WORDS[i]; const m=formsLine(i); return `${m?`<div class="meta">${m}</div>`:''}<div class="ex"><div class="ex-en">${hl(i)}</div><div class="ex-ko">${esc(ko)}</div></div>${noteBox(i)}`; }
 function pickReview(p, d){
   if(d<=1) return [];
   const t = today(), pool = [];
@@ -344,7 +346,7 @@ function screenStudy(){
     <ul class="words" id="wl"></ul>
     <button class="btn" id="go" style="margin-top:16px">다 외웠어요 · 테스트 시작</button></div>`;
   const wl=app.querySelector('#wl'); let list=[...s.fresh];
-  const draw=()=>{ wl.innerHTML=list.map((i,k)=>`<li><span class="n">${k+1}</span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${posTag(i)}${starBtn(i)}</span><span class="ko">${esc(WORDS[i][1])}</span>${exsBlock(i)}</li>`).join(''); wl.querySelectorAll('li').forEach(li=>li.onclick=()=>li.classList.toggle('show')); bindStars(wl); };
+  const draw=()=>{ wl.innerHTML=list.map((i,k)=>`<li><span class="n">${k+1}</span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${starBtn(i)}</span><span class="ko">${meanHtml(i)}</span>${exsBlock(i)}</li>`).join(''); wl.querySelectorAll('li').forEach(li=>li.onclick=()=>li.classList.toggle('show')); bindStars(wl); };
   draw();
   app.querySelector('#hd').onclick=e=>{ const on=wl.classList.toggle('hide'); e.target.textContent=on?'뜻 보이기':'뜻 가리기'; wl.querySelectorAll('li').forEach(li=>li.classList.remove('show')); };
   app.querySelector('#sh').onclick=()=>{ list=shuffle(list); draw(); };
@@ -376,7 +378,7 @@ function screenTest(){
       const val=a.value.trim(); if(!val){ a.focus(); return; }
       const dk=/^(몰라|모름|모르겠어|모르겠음|모르겠다|몰라요|모르겠어요|\?+)$/.test(val.replace(/\s/g,''));
       judged=dk?false:grade(i,val); a.readOnly=true;
-      fb.innerHTML=`<div class="fb ${judged?'ok':'ng'}"><strong>${judged?'정답':dk?'모르는 단어':'오답'}</strong>${esc(WORDS[i][1])}${judged||dk?'':`<div class="mine">내 답: ${esc(val)}</div>`}</div>${exBlock(i)}${judged?'<p class="mute" style="margin:0">맞혔지만 헷갈리면 위의 ☆를 눌러 즐겨찾기하세요.</p>':'<p class="mute" style="margin:0">틀린 단어는 자동으로 즐겨찾기에 들어가요. 빼고 싶으면 위의 ★를 누르세요.</p>'}`;
+      fb.innerHTML=`<div class="fb ${judged?'ok':'ng'}"><strong>${judged?'정답':dk?'모르는 단어':'오답'}</strong><span class="ko">${meanHtml(i)}</span>${judged||dk?'':`<div class="mine">내 답: ${esc(val)}</div>`}</div>${exBlock(i)}${judged?'<p class="mute" style="margin:0">맞혔지만 헷갈리면 위의 ☆를 눌러 즐겨찾기하세요.</p>':'<p class="mute" style="margin:0">틀린 단어는 자동으로 즐겨찾기에 들어가요. 빼고 싶으면 위의 ★를 누르세요.</p>'}`;
       sb.textContent='다음'; ov.hidden=judged||dk; a.focus();
       ov.onclick=()=>{ judged=true; ov.hidden=true; fb.querySelector('.fb').className='fb ok'; fb.querySelector('strong').textContent='정답 처리됨'; a.focus(); };
       return;
@@ -401,7 +403,7 @@ function screenResult(d){
     <div class="res-head"><div><b style="font-size:20px">${esc(db.current)}</b><div class="mute">Day ${r.day} · ${fmt(r.date)}</div></div><div class="big" style="color:var(--acc)">${pct}%</div></div>
     <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><b>${r.n[0]}/${r.n[1]}</b><small>새 단어</small></div><div class="stat"><b>${r.r[1]?r.r[0]+'/'+r.r[1]:'-'}</b><small>복습</small></div></div>
     <h2 style="margin-top:6px">틀린 단어 ${r.wrong.length}개</h2>
-    ${r.wrong.length?`<ul class="words wrong">${r.wrong.map(([i,mine])=>`<li><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${posTag(i)}</span><span class="ko">${esc(WORDS[i][1])}</span></li>`).join('')}</ul>`:'<p class="mute">전부 맞혔어요!</p>'}
+    ${r.wrong.length?`<ul class="words wrong">${r.wrong.map(([i,mine])=>`<li><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small></span><span class="ko">${meanHtml(i)}</span></li>`).join('')}</ul>`:'<p class="mute">전부 맞혔어요!</p>'}
     <p class="note">이 화면을 캡처해서 선생님께 보내주세요. 틀린 단어는 다음 Day 복습에 먼저 나와요.</p></div>
     <button class="btn" id="hm" style="margin-top:14px">홈으로</button>`;
   app.querySelector('#hm').onclick=screenHome; window.scrollTo(0,0);
@@ -415,7 +417,7 @@ function screenDayList(d){
     ${p.fsession&&p.fsession.day===d?`<button class="btn" id="rt">재시험 이어서 하기 (${p.fsession.pos}/${p.fsession.q.length})</button><button class="btn ghost" id="rnew" style="margin-top:8px">처음부터 재시험</button><div id="rcf" hidden><p class="warn" style="margin:10px 0 0">진행 중인 재시험(${p.fsession.pos}/${p.fsession.q.length})이 사라져요. 처음부터 다시 볼까요? 이미 푼 문제의 기록은 남아요.</p><div class="row" style="margin-top:8px"><button class="btn" id="ryes">처음부터</button><button class="btn ghost" id="rno">취소</button></div></div>`:`<button class="btn" id="rt">재시험 보기</button>`}
     <p class="mute" style="margin:6px 0 0">진도와 하루 2 Day 제한에는 영향이 없어요. 틀린 단어는 즐겨찾기에 들어가고 복습 기록에도 반영돼요.</p>
     <div class="row" style="margin:10px 0"><button class="btn ghost" id="hd">뜻 가리기</button><button class="btn ghost" id="hm">홈으로</button></div>
-    <ul class="words" id="wl">${dayIdx(d).map(i=>{ const w=(p.srs[i]||{}).w||0; return `<li><span class="n" style="${w?'color:var(--ng);font-weight:700':''}">${w||''}</span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${posTag(i)}${starBtn(i)}</span><span class="ko">${esc(WORDS[i][1])}</span>${exsBlock(i)}</li>`; }).join('')}</ul></div>`;
+    <ul class="words" id="wl">${dayIdx(d).map(i=>{ const w=(p.srs[i]||{}).w||0; return `<li><span class="n" style="${w?'color:var(--ng);font-weight:700':''}">${w||''}</span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${starBtn(i)}</span><span class="ko">${meanHtml(i)}</span>${exsBlock(i)}</li>`; }).join('')}</ul></div>`;
   const wl=app.querySelector('#wl'); wl.querySelectorAll('li').forEach(li=>li.onclick=()=>li.classList.toggle('show'));
   app.querySelector('#hd').onclick=e=>{ const on=wl.classList.toggle('hide'); e.target.textContent=on?'뜻 보이기':'뜻 가리기'; };
   app.querySelector('#hm').onclick=screenHome; const rr=app.querySelector('#rr'); if(rr) rr.onclick=()=>screenResult(d); bindBack(); bindStars(wl);
@@ -501,7 +503,7 @@ function screenWrong(sort){
     ${ids.length?`<div class="ftest"><b>즐겨찾기 테스트</b><span class="mute">맞혀도 자동으로 빠지지 않아요.</span>${p.fsession&&!p.fsession.day?`<button class="btn" id="fres">이어서 하기 (${p.fsession.pos}/${p.fsession.q.length})</button><button class="btn ghost" id="fnew" style="margin-top:8px">새로 시작하기</button><div id="fcf" hidden><p class="warn" style="margin:10px 0 0">진행 중인 시험(${p.fsession.pos}/${p.fsession.q.length})이 사라져요. 새로 시작할까요? 이미 푼 문제의 기록은 남아요.</p><div class="row" style="margin-top:8px"><button class="btn" id="fyes">새로 시작</button><button class="btn ghost" id="fno">취소</button></div></div><div id="fch" hidden></div>`:''}<div class="chips" id="fchips" style="margin:8px 0 0" ${p.fsession&&!p.fsession.day?'hidden':''}>${ids.length>10?'<button class="chip ft" data-n="10">10개</button>':''}${ids.length>20?'<button class="chip ft" data-n="20">20개</button>':''}<button class="chip ft" data-n="0">전체 ${ids.length}개</button></div></div>`:''}
     ${ids.length?`<div class="chips"><button class="chip" id="so" style="${sort!=='r'?'border-color:var(--acc);color:var(--acc)':''}">자주 틀린 순</button><button class="chip" id="sr" style="${sort==='r'?'border-color:var(--acc);color:var(--acc)':''}">최근 순</button><button class="chip" id="hd">뜻 가리기</button></div>
     <p class="mute" style="margin:0" id="wc">${ids.length}개</p>
-    <ul class="words" id="wl">${ids.map(i=>`<li data-i="${i}"><span class="n"></span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${posTag(i)}</span><span class="ko">${esc(WORDS[i][1])}</span>${exsBlock(i)}<span class="wb-row">${wb[i][0]?`<span class="cnt">${wb[i][0]}번 틀림</span>`:'<span class="cnt own">직접 추가</span>'}<button class="mini rm">외웠어요</button></span></li>`).join('')}</ul>`
+    <ul class="words" id="wl">${ids.map(i=>`<li data-i="${i}"><span class="n"></span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small></span><span class="ko">${meanHtml(i)}</span>${exsBlock(i)}<span class="wb-row">${wb[i][0]?`<span class="cnt">${wb[i][0]}번 틀림</span>`:'<span class="cnt own">직접 추가</span>'}<button class="mini rm">외웠어요</button></span></li>`).join('')}</ul>`
     :'<p style="margin-top:12px"><b>아직 즐겨찾기한 단어가 없어요.</b></p><p class="mute">테스트에서 틀리거나 \'몰라\'라고 쓴 단어, ☆를 누른 단어가 여기에 쌓여요.</p>'}</div>`;
   bindBack();
   app.querySelectorAll('.ft').forEach(b=>b.onclick=()=>startFav(+b.dataset.n)); const fr=app.querySelector('#fres'); if(fr) fr.onclick=screenFTest;
@@ -537,7 +539,7 @@ function screenReview(kind, k){
     <div class="qhead">${starPill(i)}</div>
     <div class="qword" style="margin-top:6px">${esc(WORDS[i][0])}</div><div class="qpr">${esc(WORDS[i][2])}</div>
     <input type="text" value="${esc(mine)}" readonly aria-label="내가 쓴 답">
-    <div class="fb ${ok?'ok':'ng'}"><strong>${ok?'정답':dk?'모르는 단어':'오답'}</strong>${esc(WORDS[i][1])}${ok||dk||!mine?'':`<div class="mine">내 답: ${esc(mine)}</div>`}</div>${exBlock(i)}
+    <div class="fb ${ok?'ok':'ng'}"><strong>${ok?'정답':dk?'모르는 단어':'오답'}</strong><span class="ko">${meanHtml(i)}</span>${ok||dk||!mine?'':`<div class="mine">내 답: ${esc(mine)}</div>`}</div>${exBlock(i)}
     <p class="mute" style="margin:0">채점 결과는 바뀌지 않아요. 즐겨찾기만 켜고 끌 수 있어요.</p>
     <div class="row" style="margin-top:18px"><button class="btn ghost" id="rp" ${k===0?'disabled':''}>← 이전</button><button class="btn" id="rn">${k+1<s.ans.length?'다음 →':'풀던 문제로 →'}</button></div></div>`;
   const b=app.querySelector('#sp'); b.onclick=()=>{ const on=toggleStar(i); b.classList.toggle('on',on); b.textContent=on?'★ 즐겨찾기됨':'☆ 즐겨찾기'; };
@@ -570,7 +572,7 @@ function screenFTest(){
       const val=a.value.trim(); if(!val){ a.focus(); return; }
       const dk=/^(몰라|모름|모르겠어|모르겠음|모르겠다|몰라요|모르겠어요|\?+)$/.test(val.replace(/\s/g,''));
       judged=dk?false:grade(i,val); a.readOnly=true;
-      fb.innerHTML=`<div class="fb ${judged?'ok':'ng'}"><strong>${judged?'정답':dk?'모르는 단어':'오답'}</strong>${esc(WORDS[i][1])}${judged||dk?'':`<div class="mine">내 답: ${esc(val)}</div>`}</div>${exBlock(i)}<p class="mute" style="margin:0">${s.day?(judged?'헷갈리면 위의 ☆를 눌러 즐겨찾기하세요.':'틀린 단어는 자동으로 즐겨찾기에 들어가요. 빼고 싶으면 위의 ★를 누르세요.'):'다 외웠으면 위의 ★를 눌러 즐겨찾기에서 빼세요.'}</p>`;
+      fb.innerHTML=`<div class="fb ${judged?'ok':'ng'}"><strong>${judged?'정답':dk?'모르는 단어':'오답'}</strong><span class="ko">${meanHtml(i)}</span>${judged||dk?'':`<div class="mine">내 답: ${esc(val)}</div>`}</div>${exBlock(i)}<p class="mute" style="margin:0">${s.day?(judged?'헷갈리면 위의 ☆를 눌러 즐겨찾기하세요.':'틀린 단어는 자동으로 즐겨찾기에 들어가요. 빼고 싶으면 위의 ★를 누르세요.'):'다 외웠으면 위의 ★를 눌러 즐겨찾기에서 빼세요.'}</p>`;
       sb.textContent='다음'; ov.hidden=judged||dk; a.focus();
       ov.onclick=()=>{ judged=true; ov.hidden=true; fb.querySelector('.fb').className='fb ok'; fb.querySelector('strong').textContent='정답 처리됨'; a.focus(); };
       return;
@@ -586,7 +588,7 @@ function finishFav(){
   p.fsession=null; save(); window.scrollTo(0,0);
   app.innerHTML=`${back()}<div class="card pop"><div class="res-head"><div><b style="font-size:20px">${esc(quizLabel(s))}</b><div class="mute">${esc(db.current)} · ${fmt(today())}</div></div><div class="big" style="color:var(--acc)">${tot?Math.round(ok/tot*100):0}%</div></div>
     <p>${tot}개 중 <b>${ok}개</b> 맞혔어요.</p><p class="mute">${s.day?'틀린 단어는 즐겨찾기에 들어갔어요. ★로 넣고 뺄 수 있어요.':'맞힌 단어도 즐겨찾기에 그대로 남아 있어요. 다 외웠다 싶은 단어만 ★를 눌러 빼세요.'}</p>
-    <ul class="words" id="wl">${s.ans.map(([i,o])=>`<li><span class="n"><span class="okx ${o?'o':'x'}">${o?'○':'×'}</span></span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${posTag(i)}${starBtn(i)}</span><span class="ko">${esc(WORDS[i][1])}</span></li>`).join('')}</ul></div>
+    <ul class="words" id="wl">${s.ans.map(([i,o])=>`<li><span class="n"><span class="okx ${o?'o':'x'}">${o?'○':'×'}</span></span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${starBtn(i)}</span><span class="ko">${meanHtml(i)}</span></li>`).join('')}</ul></div>
     <div class="row" style="margin-top:14px"><button class="btn" id="again">다시 테스트</button><button class="btn ghost" id="tofav">${s.day?'Day '+s.day+' 단어':'즐겨찾기 목록'}</button></div>`;
   bindBack(); bindStars(app.querySelector('#wl'));
   app.querySelector('#again').onclick=()=>{ if(s.day) return startQuiz(shuffle(dayIdx(s.day)), s.label, s.day); const n=Object.keys(ensureWB(p)).length; if(!n) return screenWrong('n'); startFav(tot<n?tot:0); }; app.querySelector('#tofav').onclick=quizBack(s);
@@ -601,7 +603,7 @@ function screenStats(sort){
     <p class="mute">한 번이라도 틀린 단어가 모두 나와요. 즐겨찾기에서 뺀 단어도 여기에는 남아 있어요.</p>
     <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><b>${ids.length}</b><small>틀린 적 있는 단어</small></div><div class="stat"><b>${totalW}</b><small>전체 오답 횟수</small></div></div>
     ${ids.length?`<div class="chips"><button class="chip" id="so" style="${on('n')}">많이 틀린 순</button><button class="chip" id="sr" style="${on('r')}">최근 순</button><button class="chip" id="hd">뜻 가리기</button></div>
-    <ul class="words" id="wl">${ids.map(i=>{const v=p.srs[i];return `<li><span class="n"></span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${posTag(i)}${starBtn(i)}</span><span class="ko">${esc(WORDS[i][1])}</span>${exsBlock(i)}<span class="wb-row"><span><span class="cnt">${v.w}번 틀림</span> <span class="cnt own">${v.c}번 맞힘</span></span>${v.seen?`<span class="mute" style="font-size:13px">마지막 ${fmt(v.seen)}</span>`:''}</span></li>`}).join('')}</ul>`
+    <ul class="words" id="wl">${ids.map(i=>{const v=p.srs[i];return `<li><span class="n"></span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${starBtn(i)}</span><span class="ko">${meanHtml(i)}</span>${exsBlock(i)}<span class="wb-row"><span><span class="cnt">${v.w}번 틀림</span> <span class="cnt own">${v.c}번 맞힘</span></span>${v.seen?`<span class="mute" style="font-size:13px">마지막 ${fmt(v.seen)}</span>`:''}</span></li>`}).join('')}</ul>`
     :'<p style="margin-top:12px"><b>아직 틀린 단어가 없어요.</b></p>'}</div>`;
   bindBack(); if(!ids.length) return;
   const wl=app.querySelector('#wl'); bindStars(wl);
