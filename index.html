@@ -627,7 +627,7 @@ function screenHelp(){
 }
 window.__dal={grade,variants,splitTop,WORDS,pickReview,applyResult};
 app.innerHTML='<div class="card"><p class="mute" style="margin:0">단어장을 불러오는 중…</p></div>';
-fetch('data.json').then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ WORDS=d.w; DSTART=d.d; DAYS=DSTART.length; window.__dal.WORDS=WORDS; if(!CFG.url){ app.innerHTML='<div class="card"><h2>서버 설정이 필요해요</h2><p class="mute">config.js에 Supabase 주소와 키를 넣어 주세요.</p></div>'; return; } if(db.auth && db.profiles[db.current]){ screenHome(); refreshFromServer(); if(db.dirty) schedule(500); } else screenLogin(); }).catch(()=>{ app.innerHTML='<div class="card"><h2>단어장을 불러오지 못했어요</h2><p class="mute">인터넷 연결을 확인하고 새로고침해 주세요.</p></div>'; });
+fetch('data.json',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ WORDS=d.w; DSTART=d.d; DAYS=DSTART.length; window.__dal.WORDS=WORDS; if(!CFG.url){ app.innerHTML='<div class="card"><h2>서버 설정이 필요해요</h2><p class="mute">config.js에 Supabase 주소와 키를 넣어 주세요.</p></div>'; return; } if(db.auth && db.profiles[db.current]){ screenHome(); refreshFromServer(); if(db.dirty) schedule(500); } else screenLogin(); }).catch(()=>{ app.innerHTML='<div class="card"><h2>단어장을 불러오지 못했어요</h2><p class="mute">인터넷 연결을 확인하고 새로고침해 주세요.</p></div>'; });
 }
 </script>
 </body>
