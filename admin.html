@@ -76,7 +76,7 @@ function summarize(s){
 
 async function boot(){
   if(!CFG.url){ app.innerHTML='<div class="card"><h2>config.js 설정이 필요해요</h2></div>'; return; }
-  try{ const d = await (await fetch('data.json')).json(); WORDS=d.w; DAYS=d.d.length; }catch(e){}
+  try{ const d = await (await fetch('data.json')).json(); WORDS=d.w; DAYS=(d.days||d.d).length; }catch(e){}
   if(PW) return load();
   try{ const st = await rpc('admin_status',{}); st.set ? screenLogin() : screenSetup(); }
   catch(e){ app.innerHTML='<div class="card"><h2>서버에 연결하지 못했어요</h2><p class="mute">Supabase 프로젝트가 일시 정지됐을 수 있어요. 대시보드에서 Resume project를 눌러 주세요.</p></div>'; }

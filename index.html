@@ -122,7 +122,7 @@ textarea{min-height:96px;font-size:13px;resize:vertical;word-break:break-all}
 <script src="config.js"></script>
 <script>
 {
-let WORDS = [], DSTART = [], DAYS = 0;
+let WORDS = [], DSTART = [], DAYLIST = null, DAYS = 0, CV = 1;
 const REVIEW = 20, MAX_PER_DAY = 2, FAV_MAX = 8;
 const INTERVAL = [1, 1, 3, 7, 14, 30];
 const KEY = 'dalvoca:v2';
@@ -147,6 +147,7 @@ async function rpc(fn, args, ka){
 function setStatus(s){ const el=document.getElementById('sync'); if(!el) return; const m={ok:'✓ 저장됨',saving:'저장 중…',offline:'오프라인 · 연결되면 저장',err:'저장 오류'}; el.textContent=db.auth?(m[s]||''):''; el.dataset.s=s; }
 function mergeP(a,b){
   if(!b || !b.srs) return a; if(!a || !a.srs) return b;
+  if((a.cv||1)!==(b.cv||1)){ a=JSON.parse(JSON.stringify(a)); b=JSON.parse(JSON.stringify(b)); migrateP(a); migrateP(b); }
   const o=JSON.parse(JSON.stringify(a));
   o.next=Math.max(a.next||1,b.next||1); o.created=Math.min(a.created||today(),b.created||today());
   for(const [k,v] of Object.entries(b.srs||{})){ const x=o.srs[k]; if(!x || (v.w+v.c)>(x.w+x.c) || ((v.w+v.c)===(x.w+x.c) && (v.seen||0)>(x.seen||0))) o.srs[k]=v; }
@@ -195,11 +196,13 @@ function accepted(i){ if(!accCache.has(i)){ const s=new Set(); for(const p of sp
 function grade(i, answer){ const acc = accepted(i); return answer.split(/[,/;]/).map(norm).filter(Boolean).some(a => acc.has(a)); }
 
 /* ---------- profile & SRS ---------- */
-function prof(){ return db.profiles[db.current]; }
-function newProfile(){ return {next:1, srs:{}, log:{}, results:{}, session:null, created:today()}; }
+// 단어장 구성이 바뀌면(cv) 진도만 처음부터: 복습 기록(srs)과 즐겨찾기(wb)는 유지
+function migrateP(p){ if(!p || !p.srs || (p.cv||1)>=CV) return false; p.next=1; p.session=null; p.results={}; p.log={}; if(p.fsession && p.fsession.day) p.fsession=null; p.cv=CV; return true; }
+function prof(){ const p=db.profiles[db.current]; if(migrateP(p)) save(); return p; }
+function newProfile(){ return {cv:CV, next:1, srs:{}, log:{}, results:{}, session:null, created:today()}; }
 function doneToday(p){ return p.log[today()] || 0; }
 function canStart(p){ return p.next <= DAYS && doneToday(p) < MAX_PER_DAY; }
-function dayIdx(d){ const a=[], s=DSTART[d-1], e=d<DAYS?DSTART[d]:WORDS.length; for(let i=s;i<e;i++) a.push(i); return a; }
+function dayIdx(d){ if(DAYLIST) return DAYLIST[d-1].slice(); const a=[], s=DSTART[d-1], e=d<DAYS?DSTART[d]:WORDS.length; for(let i=s;i<e;i++) a.push(i); return a; }
 function hl(i){ const w=WORDS[i][0], ex=esc(WORDS[i][3]); const toks=w.toLowerCase().split(/[ -]/); const head=(toks[0]==='be'&&toks.length>1)?toks[1]:toks[0];
   const cands=[head.slice(0,Math.max(3,Math.min(head.length-1,5)))]; if(head==='have') cands.push('has');
   String(WORDS[i][7]||'').replace(/^\*/,'').split(' · ').forEach(f=>{ const t=f.split(' ')[0].replace(/\(.*\)/,'').toLowerCase(); if(t) cands.push(t); });
@@ -246,7 +249,7 @@ function setWho(){ const w=document.getElementById('who'); if(db.auth){ w.hidden
 function screenLogin(msg){
   setWho();
   app.innerHTML = `<div class="card pop">
-    <h1>Day 1부터<br>하루 30단어씩</h1>
+    <h1>Day 1부터<br>하루 50단어씩</h1>
     <p class="mute">수능 영단어 ${WORDS.length.toLocaleString()}개 · ${DAYS} Day. 기록은 서버에 자동 저장돼서 어느 폰에서든 이름과 비밀번호로 이어서 할 수 있어요.</p>
     <form id="f" style="margin-top:16px">
     <label class="mute" for="nm">이름</label><input type="text" id="nm" maxlength="20" placeholder="예: 달쌤" autocomplete="username" style="margin:6px 0 12px">
@@ -616,7 +619,7 @@ function screenHelp(){
   app.innerHTML=`${db.auth&&prof()?back():'<button class="back" id="bkl">← 처음으로</button>'}<div class="card pop help"><h1>사용 방법</h1>
   <p class="mute">수능 영단어 ${WORDS.length.toLocaleString()}개를 ${DAYS} Day에 걸쳐 외우는 단어장이에요.</p>
   <h2>1. 시작하기</h2><ul><li>처음이면 이름과 숫자 4자리 비밀번호를 정해서 입력하세요.</li><li>기록은 서버에 자동 저장돼요. 다른 폰이나 컴퓨터에서도 같은 이름과 비밀번호로 이어서 할 수 있어요.</li><li>오른쪽 위에 '✓ 저장됨'이 보이면 저장이 끝난 거예요. 인터넷이 끊겨도 폰에 잠시 보관했다가 연결되면 저장돼요.</li><li>비밀번호를 잊으면 선생님께 말하면 바꿔 줄 수 있어요.</li></ul>
-  <h2>2. 하루 공부 흐름</h2><ul><li>외우기: 그날의 새 단어 30개 안팎을 발음, 뜻, 예문과 함께 봐요. '뜻 가리기'를 켜고 단어를 누르면 하나씩 확인할 수 있어요.</li><li>테스트: 영어 단어를 보고 한국어 뜻을 적어요. Day 2부터는 복습 단어 20개가 섞여 나와요.</li><li>결과: 정답률과 틀린 단어가 나와요. 캡처해서 선생님께 보내 주세요.</li></ul>
+  <h2>2. 하루 공부 흐름</h2><ul><li>외우기: 그날의 새 단어 50개 안팎을 발음, 뜻, 예문과 함께 봐요. '뜻 가리기'를 켜고 단어를 누르면 하나씩 확인할 수 있어요.</li><li>테스트: 영어 단어를 보고 한국어 뜻을 적어요. Day 2부터는 복습 단어 20개가 섞여 나와서 모두 70개 안팎이에요.</li><li>결과: 정답률과 틀린 단어가 나와요. 캡처해서 선생님께 보내 주세요.</li></ul>
   <h2>3. 채점 규칙</h2><ul><li>뜻이 여러 개면 하나만 맞혀도 정답이에요.</li><li>띄어쓰기는 무시해요.</li><li>모르면 '몰라'라고 적으세요. 오답으로 기록되고 복습에 나와요.</li><li>맞게 썼는데 오답이 나오면 '사실 맞았어요'를 눌러 정답으로 바꿀 수 있어요.</li><li>답을 내면 품사, 동사의 과거·과거분사, 예문과 해석, 표현·주의(숙어, 헷갈리는 단어)가 나와요. 외우기 화면에서도 똑같이 볼 수 있어요.</li></ul>
   <h2>4. 망각곡선 복습</h2><ul><li>틀린 단어는 다음 날 복습에 가장 먼저 나와요.</li><li>맞힌 단어는 1일, 3일, 7일, 14일, 30일 간격으로 다시 나와요.</li><li>복습 20개는 틀린 단어, 즐겨찾기한 단어(최대 8개, 오래 안 본 것부터), 복습할 때가 된 단어, 자주 틀린 단어 순서로 채워져요.</li></ul>
   <h2>5. 즐겨찾기</h2><ul><li>틀린 단어는 Day와 상관없이 자동으로 즐겨찾기에 모여요.</li><li>맞혔어도 잘 안 외워지는 단어는 ☆를 눌러 직접 추가하세요. 외우기 화면, 테스트 결과, 지난 Day 보기 어디서든 누를 수 있어요.</li><li>자주 틀린 순, 최근 순으로 정렬할 수 있어요.</li><li>다 외웠으면 '외웠어요'로 빼요. 실수로 뺐으면 바로 '되돌리기'를 누르세요.</li><li>'즐겨찾기 테스트'로 즐겨찾기 단어만 따로 시험 볼 수 있어요. 10개, 20개, 전체 중에 고르면 돼요. 맞혀도 자동으로 빠지지 않으니, 다 외웠다 싶은 단어만 ★를 눌러 직접 빼세요.</li><li>시험 도중에 나가면 '이어서 하기'로 이어 보거나 '새로 시작하기'로 처음부터 볼 수 있어요.</li></ul>
@@ -629,7 +632,7 @@ function screenHelp(){
 }
 window.__dal={grade,variants,splitTop,WORDS,pickReview,applyResult};
 app.innerHTML='<div class="card"><p class="mute" style="margin:0">단어장을 불러오는 중…</p></div>';
-fetch('data.json',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ WORDS=d.w; DSTART=d.d; DAYS=DSTART.length; window.__dal.WORDS=WORDS; if(!CFG.url){ app.innerHTML='<div class="card"><h2>서버 설정이 필요해요</h2><p class="mute">config.js에 Supabase 주소와 키를 넣어 주세요.</p></div>'; return; } if(db.auth && db.profiles[db.current]){ screenHome(); refreshFromServer(); if(db.dirty) schedule(500); } else screenLogin(); }).catch(()=>{ app.innerHTML='<div class="card"><h2>단어장을 불러오지 못했어요</h2><p class="mute">인터넷 연결을 확인하고 새로고침해 주세요.</p></div>'; });
+fetch('data.json',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ WORDS=d.w; DSTART=d.d; DAYLIST=d.days||null; DAYS=DAYLIST?DAYLIST.length:DSTART.length; CV=d.cv||1; window.__dal.WORDS=WORDS; if(!CFG.url){ app.innerHTML='<div class="card"><h2>서버 설정이 필요해요</h2><p class="mute">config.js에 Supabase 주소와 키를 넣어 주세요.</p></div>'; return; } if(db.auth && db.profiles[db.current]){ screenHome(); refreshFromServer(); if(db.dirty) schedule(500); } else screenLogin(); }).catch(()=>{ app.innerHTML='<div class="card"><h2>단어장을 불러오지 못했어요</h2><p class="mute">인터넷 연결을 확인하고 새로고침해 주세요.</p></div>'; });
 }
 </script>
 </body>
