@@ -123,7 +123,7 @@ textarea{min-height:96px;font-size:13px;resize:vertical;word-break:break-all}
 <script>
 {
 let WORDS = [], DSTART = [], DAYLIST = null, DAYS = 0, CV = 1;
-const REVIEW = 20, MAX_PER_DAY = 2, FAV_MAX = 8;
+const REVIEW = 20, FAV_MAX = 8;
 const INTERVAL = [1, 1, 3, 7, 14, 30];
 const KEY = 'dalvoca:v2';
 const app = document.getElementById('app');
@@ -201,7 +201,7 @@ function migrateP(p){ if(!p || !p.srs || (p.cv||1)>=CV) return false; p.next=1; 
 function prof(){ const p=db.profiles[db.current]; if(migrateP(p)) save(); return p; }
 function newProfile(){ return {cv:CV, next:1, srs:{}, log:{}, results:{}, session:null, created:today()}; }
 function doneToday(p){ return p.log[today()] || 0; }
-function canStart(p){ return p.next <= DAYS && doneToday(p) < MAX_PER_DAY; }
+function canStart(p){ return p.next <= DAYS; }
 function dayIdx(d){ if(DAYLIST) return DAYLIST[d-1].slice(); const a=[], s=DSTART[d-1], e=d<DAYS?DSTART[d]:WORDS.length; for(let i=s;i<e;i++) a.push(i); return a; }
 function hl(i){ const w=WORDS[i][0], ex=esc(WORDS[i][3]); const toks=w.toLowerCase().split(/[ -]/); const head=(toks[0]==='be'&&toks.length>1)?toks[1]:toks[0];
   const cands=[head.slice(0,Math.max(3,Math.min(head.length-1,5)))]; if(head==='have') cands.push('has');
@@ -313,7 +313,6 @@ function screenHome(){
   let cta;
   if(p.session) cta = `<button class="btn" id="go">Day ${p.session.day} 이어서 하기</button>`;
   else if(finished) cta = `<p><b>전체 ${DAYS} Day 완주!</b> 정말 고생 많았어요.</p>`;
-  else if(doneT>=MAX_PER_DAY) cta = `<button class="btn" disabled>오늘은 ${MAX_PER_DAY} Day 완료 · 내일 Day ${p.next}</button><p class="note">몰아서 하는 것보다 매일 하는 게 훨씬 오래 남아요.</p>`;
   else cta = `<button class="btn" id="go">Day ${p.next} 시작</button>`;
   const bkAge = p.bk ? today()-p.bk : null;
   const nudge = '' && learned>0 && (bkAge===null || bkAge>=3) ? `<div class="warn" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>${bkAge===null?'아직 백업한 적이 없어요.':`마지막 백업 ${bkAge}일 전`} 기록이 지워질 수 있으니 백업해 두세요.</span><button class="mini" id="nbk">백업</button></div>` : '';
@@ -321,7 +320,7 @@ function screenHome(){
     <p class="mute" style="margin:0">${esc(db.current)}님의 학습</p>
     <h1>${finished?'완주':'Day '+(p.session?p.session.day:p.next)}<span class="mute" style="font-size:18px;font-weight:500"> / ${DAYS}</span></h1>
     <div class="bar"><i style="width:${Math.round((p.next-1)/DAYS*100)}%"></i></div>
-    <div class="stats"><div class="stat"><b>${learned}</b><small>학습한 단어</small></div><div class="stat"><b>${strong}</b><small>장기 기억</small></div><div class="stat"><b>${doneT}/${MAX_PER_DAY}</b><small>오늘 완료</small></div></div>
+    <div class="stats"><div class="stat"><b>${learned}</b><small>학습한 단어</small></div><div class="stat"><b>${strong}</b><small>장기 기억</small></div><div class="stat"><b>${doneT}</b><small>오늘 완료</small></div></div>
     ${cta}</div>
     <div class="row" style="margin-top:14px"><button class="btn ghost" id="wbk">★ 즐겨찾기 · ${Object.keys(ensureWB(p)).length}개</button><button class="btn ghost" id="st">틀린 횟수 보기</button></div>
     <div class="links"><button class="btn ghost" id="hp">사용 방법</button></div>
@@ -418,7 +417,7 @@ function screenDayList(d){
   app.innerHTML = `${back()}<div class="card pop"><div class="qtop"><span class="tag">Day ${d}</span>${p.results[d]?`<button class="chip" id="rr">결과 카드 보기</button>`:''}</div>
     <h1 style="margin-top:10px">Day ${d} 단어</h1><p class="mute">숫자는 지금까지 틀린 횟수예요. 단어를 누르면 뜻이 보여요.</p>
     ${p.fsession&&p.fsession.day===d?`<button class="btn" id="rt">재시험 이어서 하기 (${p.fsession.pos}/${p.fsession.q.length})</button><button class="btn ghost" id="rnew" style="margin-top:8px">처음부터 재시험</button><div id="rcf" hidden><p class="warn" style="margin:10px 0 0">진행 중인 재시험(${p.fsession.pos}/${p.fsession.q.length})이 사라져요. 처음부터 다시 볼까요? 이미 푼 문제의 기록은 남아요.</p><div class="row" style="margin-top:8px"><button class="btn" id="ryes">처음부터</button><button class="btn ghost" id="rno">취소</button></div></div>`:`<button class="btn" id="rt">재시험 보기</button>`}
-    <p class="mute" style="margin:6px 0 0">진도와 하루 2 Day 제한에는 영향이 없어요. 틀린 단어는 즐겨찾기에 들어가고 복습 기록에도 반영돼요.</p>
+    <p class="mute" style="margin:6px 0 0">진도에는 영향이 없어요. 틀린 단어는 즐겨찾기에 들어가고 복습 기록에도 반영돼요.</p>
     <div class="row" style="margin:10px 0"><button class="btn ghost" id="hd">뜻 가리기</button><button class="btn ghost" id="hm">홈으로</button></div>
     <ul class="words" id="wl">${dayIdx(d).map(i=>{ const w=(p.srs[i]||{}).w||0; return `<li><span class="n" style="${w?'color:var(--ng);font-weight:700':''}">${w||''}</span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${starBtn(i)}</span><span class="ko">${meanHtml(i)}</span>${exsBlock(i)}</li>`; }).join('')}</ul></div>`;
   const wl=app.querySelector('#wl'); wl.querySelectorAll('li').forEach(li=>li.onclick=()=>li.classList.toggle('show'));
@@ -625,7 +624,7 @@ function screenHelp(){
   <h2>5. 즐겨찾기</h2><ul><li>틀린 단어는 Day와 상관없이 자동으로 즐겨찾기에 모여요.</li><li>맞혔어도 잘 안 외워지는 단어는 ☆를 눌러 직접 추가하세요. 외우기 화면, 테스트 결과, 지난 Day 보기 어디서든 누를 수 있어요.</li><li>자주 틀린 순, 최근 순으로 정렬할 수 있어요.</li><li>다 외웠으면 '외웠어요'로 빼요. 실수로 뺐으면 바로 '되돌리기'를 누르세요.</li><li>'즐겨찾기 테스트'로 즐겨찾기 단어만 따로 시험 볼 수 있어요. 10개, 20개, 전체 중에 고르면 돼요. 맞혀도 자동으로 빠지지 않으니, 다 외웠다 싶은 단어만 ★를 눌러 직접 빼세요.</li><li>시험 도중에 나가면 '이어서 하기'로 이어 보거나 '새로 시작하기'로 처음부터 볼 수 있어요.</li></ul>
   <h2>6-2. 지난 Day 재시험</h2><ul><li>홈의 '지난 Day 단어 보기'에서 끝낸 Day를 누르고 '재시험 보기'를 누르면 그 Day 단어만 다시 시험 볼 수 있어요.</li><li>중간에 나가면 '재시험 이어서 하기'로 이어 보거나 '처음부터 재시험'으로 새로 볼 수 있어요.</li><li>진도나 하루 2 Day 제한에는 영향이 없고, 틀린 단어는 즐겨찾기와 복습에 반영돼요.</li></ul>
   <h2>6-1. 틀린 횟수 보기</h2><ul><li>홈의 '틀린 횟수 보기'에서 한 번이라도 틀린 단어를 전부 볼 수 있어요. 단어마다 몇 번 틀리고 몇 번 맞혔는지 나와요.</li><li>즐겨찾기에서 뺀 단어도 여기에는 남아 있어요.</li></ul>
-  <h2>6. 하루 공부량</h2><ul><li>Day를 끝내면 다음 Day가 바로 열려요. 단, 하루에 최대 2 Day까지만 할 수 있어요.</li><li>중간에 나가도 괜찮아요. 홈에서 '이어서 하기'를 누르면 하던 곳부터 계속돼요.</li></ul>
+  <h2>6. 하루 공부량</h2><ul><li>Day를 끝내면 다음 Day가 바로 열려요. 하루에 하는 Day 수에는 제한이 없어요.</li><li>중간에 나가도 괜찮아요. 홈에서 '이어서 하기'를 누르면 하던 곳부터 계속돼요.</li></ul>
   
   </div>`;
   bindBack(); const bl=app.querySelector('#bkl'); if(bl) bl.onclick=screenLogin;
