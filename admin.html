@@ -28,6 +28,7 @@ input{width:100%;font:16px "Noto Sans KR",sans-serif;padding:12px;border-radius:
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}.btn.red{background:var(--ng)}
 .btn:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.cd{border:1px solid var(--line);border-radius:10px;padding:6px 4px;text-align:center;min-height:58px}.cd small{display:block;font-size:11px;color:var(--mute)}.cd b{display:block;font-size:13px;min-height:16px}.cd.on{background:var(--acc);border-color:var(--acc)}.cd.on small,.cd.on b{color:#fff}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}.stat b{display:block;font-size:26px;line-height:1.1}.stat small{color:var(--mute)}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
@@ -66,12 +67,19 @@ async function rpc(fn, args){
   if(!r.ok) throw new Error('http '+r.status); return r.json();
 }
 function ago(iso){ const m=(Date.now()-new Date(iso))/6e4; if(m<1) return '방금'; if(m<60) return Math.floor(m)+'분 전'; if(m<1440) return Math.floor(m/60)+'시간 전'; return Math.floor(m/1440)+'일 전'; }
+const GRAD=3;
+// 학생 앱의 todayList와 같은 규칙: 즐겨찾기(3번 연속 맞히기 전) + 확인할 때가 된 맞힌 단어, 오늘 이미 푼 단어 제외
+function todayCount(d){ const t=today(), srs=d.srs||{}, wb=d.wb||{}; let n=0;
+  for(const i of new Set([...Object.keys(wb),...Object.keys(srs)])){ const x=srs[i]; if(x && (x.seen||0)>=t) continue;
+    if((wb[i] && !(x && (x.r||0)>=GRAD)) || (x && x.last===1 && x.due<=t)) n++; } return n; }
+function studyDays(d){ const set=new Set([...Object.keys(d.log||{}),...Object.keys(d.rlog||{})].map(Number)); for(const x of Object.values(d.srs||{})) if(x.seen) set.add(x.seen); return set; }
 function summarize(s){
   const d = s.data || {}, res = Object.values(d.results || {}).sort((a,b)=>b.day-a.day);
   const recent = res.slice(0,3); let ok=0, tot=0; for(const r of recent){ ok+=r.n[0]+r.r[0]; tot+=r.n[1]+r.r[1]; }
   return { name:s.name, day: Math.max(0,(d.next||1)-1), learned: Object.keys(d.srs||{}).length,
-    strong: Object.values(d.srs||{}).filter(x=>x.s>=4).length, fav: Object.keys(d.wb||{}).length,
-    acc: tot? Math.round(ok/tot*100) : null, todayDone: (d.log||{})[today()]||0, updated: s.updated_at, created: s.created_at, res, data:d };
+    strong: Object.values(d.srs||{}).filter(x=>x.last===1&&x.c>=2).length, fav: Object.keys(d.wb||{}).length,
+    acc: tot? Math.round(ok/tot*100) : null, todayDone: (d.log||{})[today()]||0, updated: s.updated_at, created: s.created_at, res, data:d,
+    last: Math.max(0,...studyDays(d)), d7: [...studyDays(d)].filter(x=>x>today()-7).length, rleft: todayCount(d), rdone: (d.rlog||{})[today()]||0 };
 }
 
 async function boot(){
@@ -102,16 +110,17 @@ async function load(){
 }
 function screenList(){
   const t=today(), list=STUDENTS.filter(s=>!q||s.name.includes(q));
-  const keyf={updated:s=>-new Date(s.updated), name:s=>s.name, day:s=>-s.day, acc:s=>s.acc==null?999:s.acc, fav:s=>-s.fav}[sortKey];
+  const keyf={updated:s=>-new Date(s.updated), name:s=>s.name, day:s=>-s.day, acc:s=>s.acc==null?999:s.acc, fav:s=>-s.fav, last:s=>s.last, d7:s=>s.d7, rleft:s=>-s.rleft}[sortKey];
   list.sort((a,b)=>{ const x=keyf(a), y=keyf(b); return x<y?-1:x>y?1:0; });
-  const activeToday = STUDENTS.filter(s=>s.todayDone>0).length;
+  const activeToday = STUDENTS.filter(s=>s.last===t).length;
   const accs = STUDENTS.map(s=>s.acc).filter(x=>x!=null); const avg = accs.length? Math.round(accs.reduce((a,b)=>a+b,0)/accs.length) : '-';
-  const idle = STUDENTS.filter(s=>(Date.now()-new Date(s.updated))/864e5>=3).length;
+  const idle = STUDENTS.filter(s=>t-s.last>=3).length;
+  const lastTxt = s => !s.last ? '-' : s.last===t ? '오늘' : (t-s.last)+'일 전';
   app.innerHTML=`<h1>학생 ${STUDENTS.length}명</h1><p class="mute">숫자는 서버에 저장된 기록 기준이에요. 학생 줄을 누르면 자세히 볼 수 있어요.</p>
-  <div class="stats" style="margin-top:12px"><div class="stat"><b>${activeToday}</b><small>오늘 공부한 학생</small></div><div class="stat"><b>${avg}${avg==='-'?'':'%'}</b><small>최근 평균 정답률</small></div><div class="stat"><b class="${idle?'bad':''}">${idle}</b><small>3일 이상 미접속</small></div><div class="stat"><b>${DAYS}</b><small>전체 Day</small></div></div>
+  <div class="stats" style="margin-top:12px"><div class="stat"><b>${activeToday}</b><small>오늘 공부한 학생</small></div><div class="stat"><b>${avg}${avg==='-'?'':'%'}</b><small>최근 평균 정답률</small></div><div class="stat"><b class="${idle?'bad':''}">${idle}</b><small>3일 이상 공부 안 함</small></div><div class="stat"><b>${DAYS}</b><small>전체 Day</small></div></div>
   <div class="tools"><input id="q" placeholder="이름 검색" value="${esc(q)}"><button class="btn ghost" id="rf">새로고침</button><button class="btn ghost" id="ex">전체 기록 내려받기</button></div>
-  <div class="card" style="padding:8px 14px">${list.length?`<table><thead><tr><th data-k="name">이름</th><th data-k="day" class="num">진도</th><th data-k="acc" class="num">최근 정답률</th><th class="num">오늘</th><th data-k="fav" class="num">즐겨찾기</th><th data-k="updated">마지막 저장</th></tr></thead><tbody>
-  ${list.map(s=>`<tr data-n="${esc(s.name)}"><td class="nm">${esc(s.name)}</td><td class="num" data-l="진도">Day ${s.day}<div class="bar"><i style="width:${DAYS?Math.round(s.day/DAYS*100):0}%"></i></div></td><td class="num ${s.acc!=null&&s.acc<60?'bad':''}" data-l="정답률">${s.acc==null?'-':s.acc+'%'}</td><td class="num" data-l="오늘">${s.todayDone} Day</td><td class="num" data-l="즐겨찾기">${s.fav}</td><td data-l="저장" class="${(Date.now()-new Date(s.updated))/864e5>=3?'bad':''}">${ago(s.updated)}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">아직 학생이 없어요. 학생이 앱에서 이름과 비밀번호로 처음 들어오면 여기에 나타나요.</p>'}</div>`;
+  <div class="card" style="padding:8px 14px">${list.length?`<table><thead><tr><th data-k="name">이름</th><th data-k="day" class="num">진도</th><th data-k="acc" class="num">최근 정답률</th><th class="num">오늘</th><th data-k="rleft" class="num">오늘의 복습</th><th data-k="d7" class="num">최근 7일</th><th data-k="fav" class="num">즐겨찾기</th><th data-k="last">마지막 학습</th></tr></thead><tbody>
+  ${list.map(s=>`<tr data-n="${esc(s.name)}"><td class="nm">${esc(s.name)}</td><td class="num" data-l="진도">Day ${s.day}<div class="bar"><i style="width:${DAYS?Math.round(s.day/DAYS*100):0}%"></i></div></td><td class="num ${s.acc!=null&&s.acc<60?'bad':''}" data-l="정답률">${s.acc==null?'-':s.acc+'%'}</td><td class="num" data-l="오늘">${s.todayDone} Day</td><td class="num ${s.rleft>=100?'bad':''}" data-l="오늘의 복습">${s.rleft?s.rleft+'개 남음':s.rdone?'완료 ✓':'-'}</td><td class="num" data-l="최근 7일">${s.d7}/7일</td><td class="num" data-l="즐겨찾기">${s.fav}</td><td data-l="마지막 학습" class="${t-s.last>=3?'bad':''}">${lastTxt(s)}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">아직 학생이 없어요. 학생이 앱에서 이름과 비밀번호로 처음 들어오면 여기에 나타나요.</p>'}</div>`;
   const qi=app.querySelector('#q'); qi.oninput=()=>{ q=qi.value.trim(); const pos=qi.selectionStart; screenList(); const n=app.querySelector('#q'); n.focus(); n.setSelectionRange(pos,pos); };
   app.querySelector('#rf').onclick=load; app.querySelector('#ex').onclick=exportAll;
   app.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{ sortKey=th.dataset.k; screenList(); });
@@ -121,7 +130,8 @@ function screenStudent(name){
   const s=STUDENTS.find(x=>x.name===name); if(!s) return screenList(); window.scrollTo(0,0);
   const wrong=Object.entries(s.data.srs||{}).filter(([,v])=>v.w>0).sort((a,b)=>b[1].w-a[1].w).slice(0,20);
   app.innerHTML=`<button class="back" id="bk">← 학생 목록</button><div class="card"><h1>${esc(s.name)}</h1><p class="mute">가입 ${new Date(s.created).toLocaleDateString('ko-KR')} · 마지막 저장 ${ago(s.updated)}</p>
-  <div class="stats" style="margin-top:12px"><div class="stat"><b>Day ${s.day}</b><small>완료한 Day</small></div><div class="stat"><b>${s.learned}</b><small>학습한 단어</small></div><div class="stat"><b>${s.strong}</b><small>장기 기억</small></div><div class="stat"><b>${s.fav}</b><small>즐겨찾기</small></div></div></div>
+  <div class="stats" style="margin-top:12px"><div class="stat"><b>Day ${s.day}</b><small>완료한 Day</small></div><div class="stat"><b>${s.learned}</b><small>학습한 단어</small></div><div class="stat"><b>${s.strong}</b><small>장기 기억</small></div><div class="stat"><b>${s.fav}</b><small>즐겨찾기</small></div></div><p class="mute" style="margin:8px 0 0">오늘의 복습: ${s.rleft?s.rleft+'개 남음':s.rdone?'오늘 완료 ✓':'없음'} · 마지막 학습 ${(()=>{const t=today();return !s.last?'-':s.last===t?'오늘':(t-s.last)+'일 전'})()}</p></div>
+  <div class="card"><h2>최근 14일</h2><div class="cal">${Array.from({length:14},(_,k)=>today()-13+k).map(dd=>{const dn=(s.data.log||{})[dd]||0, rn=(s.data.rlog||{})[dd]||0, on=studyDays(s.data).has(dd); return `<div class="cd ${on?'on':''}"><small>${fmt(dd)}</small><b>${dn?dn+' Day':on?'·':''}</b><small>${rn?'복습 '+rn:''}</small></div>`}).join('')}</div><p class="mute" style="margin:8px 0 0">날짜별로 끝낸 Day 수와 오늘의 복습에서 푼 단어 수예요. 진하게 표시된 날은 공부한 날이에요.</p></div>
   <div class="card"><h2>Day별 결과</h2>${s.res.length?`<table><thead><tr><th>Day</th><th>날짜</th><th class="num">새 단어</th><th class="num">복습</th><th class="num">정답률</th></tr></thead><tbody>${s.res.map(r=>{const t=r.n[1]+r.r[1],o=r.n[0]+r.r[0],pc=t?Math.round(o/t*100):0;return `<tr style="cursor:default"><td class="nm">Day ${r.day}</td><td data-l="날짜">${fmt(r.date)}</td><td class="num" data-l="새 단어">${r.n[0]}/${r.n[1]}</td><td class="num" data-l="복습">${r.r[1]?r.r[0]+'/'+r.r[1]:'-'}</td><td class="num ${pc<60?'bad':pc>=90?'good':''}" data-l="정답률">${pc}%</td></tr>`}).join('')}</tbody></table>`:'<p class="mute">아직 끝낸 Day가 없어요.</p>'}</div>
   <div class="card"><h2>자주 틀린 단어</h2>${wrong.length?`<ul class="words">${wrong.map(([i,v])=>`<li><span class="en">${esc((WORDS[i]||[])[0]||'#'+i)}</span> <span class="mute">${esc((WORDS[i]||[])[1]||'')}</span> <span class="bad">${v.w}번</span></li>`).join('')}</ul>`:'<p class="mute">아직 틀린 단어가 없어요.</p>'}</div>
   <div class="card"><h2>계정 관리</h2><p class="mute">학생이 비밀번호를 잊었을 때 새 비밀번호를 정해 주세요. 10번 틀려서 잠긴 것도 같이 풀려요.</p>

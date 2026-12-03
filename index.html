@@ -152,6 +152,7 @@ function mergeP(a,b){
   o.next=Math.max(a.next||1,b.next||1); o.created=Math.min(a.created||today(),b.created||today());
   for(const [k,v] of Object.entries(b.srs||{})){ const x=o.srs[k]; if(!x || (v.w+v.c)>(x.w+x.c) || ((v.w+v.c)===(x.w+x.c) && (v.seen||0)>(x.seen||0))) o.srs[k]=v; }
   o.log=o.log||{}; for(const [k,v] of Object.entries(b.log||{})) o.log[k]=Math.max(o.log[k]||0,v);
+  o.rlog=o.rlog||{}; for(const [k,v] of Object.entries(b.rlog||{})) o.rlog[k]=Math.max(o.rlog[k]||0,v);
   o.results=o.results||{}; for(const [k,v] of Object.entries(b.results||{})) if(!o.results[k]) o.results[k]=v;
   o.wb=o.wb||{}; for(const [k,v] of Object.entries(b.wb||{})){ const x=o.wb[k]; o.wb[k]= x ? [Math.max(x[0],v[0]),Math.max(x[1],v[1])] : v; }
   if(o.session && o.session.day < o.next && b.next>a.next) o.session=null;
@@ -227,12 +228,26 @@ function pickReview(p, d){
   for(const [i] of [...A,...F,...B,...C]){ if(out.length>=REVIEW) break; if(!used.has(i)){ used.add(i); out.push(i); } }
   return out;
 }
-function applyResult(p, i, ok){
+// 맞힌 단어: 처음 맞히면 2주 뒤, 그다음부터는 30일 뒤에 '오늘의 복습'에서 다시 확인. 틀리면 즐겨찾기에 들어가 다음 날부터 복습.
+// r: 오늘의 복습에서 연속으로 맞힌 횟수. 3번 연속 맞히면 즐겨찾기에는 남기되 매일 복습에서는 빠짐(틀리면 0으로).
+const CHECK_FIRST = 14, CHECK_NEXT = 30, GRAD = 3;
+function applyResult(p, i, ok, inToday){
   const s = p.srs[i] || {s:0, due:0, w:0, c:0, last:-1}; s.seen = today();
-  if(ok){ s.s = Math.min(s.s+1, INTERVAL.length-1); s.c++; s.last=1; s.due = today()+INTERVAL[s.s]; }
-  else { s.s = 0; s.w++; s.last=0; s.due = today()+1; ensureWB(p); const e=p.wb[i]||[0,0]; e[0]++; e[1]=today(); p.wb[i]=e; }
+  if(ok){ s.s = Math.min(s.s+1, INTERVAL.length-1); s.c++; s.last=1; s.due = today()+(s.c>=2?CHECK_NEXT:CHECK_FIRST); if(inToday) s.r=(s.r||0)+1; }
+  else { s.s = 0; s.w++; s.last=0; s.r=0; s.due = today()+1; ensureWB(p); const e=p.wb[i]||[0,0]; e[0]++; e[1]=today(); p.wb[i]=e; }
   p.srs[i] = s;
 }
+const isStrong = s => s && s.last===1 && s.c>=2;
+// 남은 문제로 계속 둘 만한지: 즐겨찾기(졸업 전) 또는 확인할 때가 된 맞힌 단어
+function reviewable(p, i){ const s=p.srs[i], wb=ensureWB(p), t=today();
+  if(wb[i] && !(s && (s.r||0)>=GRAD)) return true;
+  return !!(s && s.last===1 && s.due<=t); }
+// 오늘의 복습 목록: 틀린 단어(즐겨찾기) → 즐겨찾기 → 2주/30일 확인할 맞힌 단어. 오늘 이미 푼 단어는 제외.
+function todayList(p){ const t=today(), wb=ensureWB(p), A=[], F=[], C=[], seen=new Set();
+  const ids=new Set([...Object.keys(wb), ...Object.keys(p.srs)].map(Number));
+  for(const i of ids){ const s=p.srs[i]; if(s && (s.seen||0)>=t) continue; if(!reviewable(p,i)) continue;
+    if(wb[i] && !(s && (s.r||0)>=GRAD)) (s && s.last===0 ? A : F).push(i); else C.push(i); }
+  return [...shuffle(A), ...shuffle(F), ...shuffle(C)]; }
 function ensureWB(p){ if(!p.wb){ p.wb={}; for(const [i,s] of Object.entries(p.srs)) if(s.w>0) p.wb[i]=[s.w, s.due-1]; } return p.wb; }
 function starBtn(i){ const on=!!ensureWB(prof())[i]; return `<button type="button" class="star${on?' on':''}" data-s="${i}" aria-label="즐겨찾기">${on?'★':'☆'}</button>`; }
 function toggleStar(i){ const wb=ensureWB(prof()); if(wb[i]) delete wb[i]; else wb[i]=[0,today()]; save(); return !!wb[i]; }
@@ -308,7 +323,7 @@ let confirmBox=false;
 
 function screenHome(){
   setWho(); const p=prof(); if(!p) return screenLogin();
-  const learned = Object.keys(p.srs).length, strong = Object.values(p.srs).filter(s=>s.s>=4).length;
+  const learned = Object.keys(p.srs).length, strong = Object.values(p.srs).filter(isStrong).length;
   const finished = p.next>DAYS, doneT = doneToday(p);
   let cta;
   if(p.session) cta = `<button class="btn" id="go">Day ${p.session.day} 이어서 하기</button>`;
@@ -322,20 +337,22 @@ function screenHome(){
     <div class="bar"><i style="width:${Math.round((p.next-1)/DAYS*100)}%"></i></div>
     <div class="stats"><div class="stat"><b>${learned}</b><small>학습한 단어</small></div><div class="stat"><b>${strong}</b><small>장기 기억</small></div><div class="stat"><b>${doneT}</b><small>오늘 완료</small></div></div>
     ${cta}</div>
+    ${reviewCard(p)}
     <div class="row" style="margin-top:14px"><button class="btn ghost" id="wbk">★ 즐겨찾기 · ${Object.keys(ensureWB(p)).length}개</button><button class="btn ghost" id="st">틀린 횟수 보기</button></div>
     <div class="links"><button class="btn ghost" id="hp">사용 방법</button></div>
     <div class="card"><h2>지난 Day 단어 보기</h2><p class="mute" style="margin:0">완료한 Day를 누르면 단어와 틀린 횟수를 볼 수 있어요.</p>
     <div class="days">${Array.from({length:DAYS},(_,k)=>k+1).map(d=>`<button class="day ${d<p.next?'done':''} ${d===p.next?'next':''}" data-d="${d}" ${d<p.next?'':'disabled'}>${d}</button>`).join('')}</div></div>
 `;
   const go=app.querySelector('#go'); if(go) go.onclick=()=>{ if(!p.session) startDay(p); screenStudyOrTest(); };
+  const rv=app.querySelector('#rvgo'); if(rv) rv.onclick=()=>{ startToday(); };
   app.querySelectorAll('.day.done').forEach(b=>b.onclick=()=>screenDayList(+b.dataset.d));
   const nb=app.querySelector('#nbk'); if(nb) nb.onclick=screenBackup;
   app.querySelector('#wbk').onclick=()=>screenWrong('n'); app.querySelector('#hp').onclick=screenHelp; app.querySelector('#st').onclick=()=>screenStats('n');
 }
 
 function startDay(p){
-  const d=p.next, fresh=dayIdx(d), rev=pickReview(p,d);
-  p.session={day:d, phase:'study', fresh, q:shuffle([...fresh.map(i=>[i,'n']), ...rev.map(i=>[i,'r'])]), pos:0, ans:[], date:today()};
+  const d=p.next, fresh=dayIdx(d);
+  p.session={day:d, phase:'study', fresh, q:shuffle(fresh.map(i=>[i,'n'])), pos:0, ans:[], date:today()};
   save();
 }
 function screenStudyOrTest(){ const s=prof().session; if(!s) return screenHome(); s.phase==='study'?screenStudy():screenTest(); }
@@ -403,10 +420,10 @@ function screenResult(d){
   const tot=r.n[1]+r.r[1], ok=r.n[0]+r.r[0], pct=tot?Math.round(ok/tot*100):0;
   app.innerHTML = `<div class="card pop" id="rc">
     <div class="res-head"><div><b style="font-size:20px">${esc(db.current)}</b><div class="mute">Day ${r.day} · ${fmt(r.date)}</div></div><div class="big" style="color:var(--acc)">${pct}%</div></div>
-    <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><b>${r.n[0]}/${r.n[1]}</b><small>새 단어</small></div><div class="stat"><b>${r.r[1]?r.r[0]+'/'+r.r[1]:'-'}</b><small>복습</small></div></div>
+    ${r.r[1]?`<div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><b>${r.n[0]}/${r.n[1]}</b><small>새 단어</small></div><div class="stat"><b>${r.r[0]}/${r.r[1]}</b><small>복습</small></div></div>`:`<div class="stats" style="grid-template-columns:1fr"><div class="stat"><b>${r.n[0]}/${r.n[1]}</b><small>맞힌 단어</small></div></div>`}
     <h2 style="margin-top:6px">틀린 단어 ${r.wrong.length}개</h2>
     ${r.wrong.length?`<ul class="words wrong">${r.wrong.map(([i,mine])=>`<li><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small></span><span class="ko">${meanHtml(i)}</span></li>`).join('')}</ul>`:'<p class="mute">전부 맞혔어요!</p>'}
-    <p class="note">이 화면을 캡처해서 선생님께 보내주세요. 틀린 단어는 다음 Day 복습에 먼저 나와요.</p></div>
+    <p class="note">이 화면을 캡처해서 선생님께 보내주세요. 틀린 단어는 즐겨찾기에 들어가 내일 '오늘의 복습'에 나와요.</p></div>
     <button class="btn" id="hm" style="margin-top:14px">홈으로</button>`;
   app.querySelector('#hm').onclick=screenHome; window.scrollTo(0,0);
 
@@ -531,12 +548,12 @@ function toast(msg, undo){
 }
 
 function screenReview(kind, k){
-  const p=prof(), s = kind==='day' ? p.session : p.fsession; if(!s || !s.ans[k]) return kind==='day'?screenTest():screenFTest();
+  const p=prof(), s = kind==='day' ? p.session : kind==='today' ? p.rsession : p.fsession; const resume = kind==='day'?screenTest:kind==='today'?screenRTest:screenFTest; if(!s || !s.ans[k]) return resume();
   const e=s.ans[k], i=e[0], ok = kind==='day'?e[2]:e[1], mine = (kind==='day'?e[3]:e[2])||'';
   const dk=/^(몰라|모름|모르겠어|모르겠음|모르겠다|몰라요|모르겠어요|\?+)$/.test(mine.replace(/\s/g,''));
-  const tag = kind==='day' ? (e[1]==='n'?'새 단어':'복습') : quizLabel(s);
+  const tag = kind==='day' ? (e[1]==='n'?'새 단어':'복습') : kind==='today' ? '오늘의 복습' : quizLabel(s);
   window.scrollTo(0,0);
-  app.innerHTML=`${kind==='day'?back():`<button class="back" id="fbk">← ${s.day?'Day '+s.day+' 단어로':'즐겨찾기로'}</button>`}<div class="card pop"><div class="qtop"><span class="tag ${kind==='day'&&e[1]==='n'?'new':'rev'}">${esc(tag)}</span><span>${k+1} / ${s.q.length} · 이전 문제</span></div>
+  app.innerHTML=`${kind==='day'||kind==='today'?back():`<button class="back" id="fbk">← ${s.day?'Day '+s.day+' 단어로':'즐겨찾기로'}</button>`}<div class="card pop"><div class="qtop"><span class="tag ${kind==='day'&&e[1]==='n'?'new':'rev'}">${esc(tag)}</span><span>${k+1} / ${s.q.length} · 이전 문제</span></div>
     <div class="bar"><i style="width:${k/s.q.length*100}%"></i></div>
     <div class="qhead">${starPill(i)}</div>
     <div class="qword" style="margin-top:6px">${esc(WORDS[i][0])}</div><div class="qpr">${esc(WORDS[i][2])}</div>
@@ -546,8 +563,8 @@ function screenReview(kind, k){
     <div class="row" style="margin-top:18px"><button class="btn ghost" id="rp" ${k===0?'disabled':''}>← 이전</button><button class="btn" id="rn">${k+1<s.ans.length?'다음 →':'풀던 문제로 →'}</button></div></div>`;
   const b=app.querySelector('#sp'); b.onclick=()=>{ const on=toggleStar(i); b.classList.toggle('on',on); b.textContent=on?'★ 즐겨찾기됨':'☆ 즐겨찾기'; };
   app.querySelector('#rp').onclick=()=>screenReview(kind,k-1);
-  app.querySelector('#rn').onclick=()=> k+1<s.ans.length ? screenReview(kind,k+1) : (kind==='day'?screenTest():screenFTest());
-  if(kind==='day') bindBack(); else app.querySelector('#fbk').onclick=quizBack(s);
+  app.querySelector('#rn').onclick=()=> k+1<s.ans.length ? screenReview(kind,k+1) : resume();
+  if(kind==='day'||kind==='today') bindBack(); else app.querySelector('#fbk').onclick=quizBack(s);
 }
 function startFav(n){ const ids=shuffle(Object.keys(ensureWB(prof())).map(Number)); startQuiz(n?ids.slice(0,n):ids, '★ 즐겨찾기 테스트', 0); }
 function startQuiz(q,label,day){ const p=prof(); p.fsession={q, pos:0, ans:[], label, day}; save(); window.scrollTo(0,0); screenFTest(); }
@@ -595,6 +612,65 @@ function finishFav(){
   bindBack(); bindStars(app.querySelector('#wl'));
   app.querySelector('#again').onclick=()=>{ if(s.day) return startQuiz(shuffle(dayIdx(s.day)), s.label, s.day); const n=Object.keys(ensureWB(p)).length; if(!n) return screenWrong('n'); startFav(tot<n?tot:0); }; app.querySelector('#tofav').onclick=quizBack(s);
 }
+function reviewCard(p){
+  const t=today(), rs=p.rsession && p.rsession.date===t ? p.rsession : null;
+  if(rs && rs.pos<rs.q.length) return `<div class="card rvcard"><h2>오늘의 복습</h2><p class="mute" style="margin:0 0 10px">${rs.q.length-rs.pos}개 남았어요.</p><button class="btn" id="rvgo">오늘의 복습 이어서 하기 (${rs.pos}/${rs.q.length})</button></div>`;
+  const n=todayList(p).length;
+  if(n) return `<div class="card rvcard"><h2>오늘의 복습</h2><p class="mute" style="margin:0 0 10px">즐겨찾기 단어와, 맞힌 지 2주(그 뒤로는 30일)가 지난 단어를 다시 확인해요.</p><button class="btn" id="rvgo">오늘의 복습 시작 · ${n}개</button></div>`;
+  return `<div class="card rvcard"><h2>오늘의 복습</h2><p class="mute" style="margin:0">${(p.rlog||{})[t]?'오늘 복습을 다 끝냈어요. ✓':'오늘은 복습할 단어가 없어요.'}</p></div>`;
+}
+function startToday(){
+  const p=prof(), t=today();
+  if(!(p.rsession && p.rsession.date===t && p.rsession.pos<p.rsession.q.length)){ const q=todayList(p); if(!q.length) return screenHome(); p.rsession={date:t, q, pos:0, ans:[]}; save(); }
+  window.scrollTo(0,0); screenRTest();
+}
+function screenRTest(){
+  const p=prof(), s=p.rsession; if(!s || s.date!==today()) { if(s){ p.rsession=null; save(); } return screenHome(); }
+  // 즐겨찾기를 끄는 등으로 더는 복습 대상이 아닌 단어는 남은 문제에서 뺌
+  let cut=false; while(s.pos<s.q.length && !reviewable(p, s.q[s.pos])){ s.q.splice(s.pos,1); cut=true; } if(cut) save();
+  if(s.pos>=s.q.length) return finishToday();
+  const i=s.q[s.pos];
+  app.innerHTML = `${back()}<div class="card pop"><div class="qtop"><span class="tag rev">오늘의 복습</span><span>${s.pos+1} / ${s.q.length}</span></div>
+    <div class="bar"><i style="width:${s.pos/s.q.length*100}%"></i></div>
+    <div class="qhead">${starPill(i)}</div>
+    <div class="qword" style="margin-top:6px">${esc(WORDS[i][0])}</div><div class="qpr">${esc(WORDS[i][2])}</div>
+    <form id="f"><input type="text" id="a" placeholder="한국어 뜻" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+    <p class="hint">답을 모르겠으면 '몰라'라고 적어주세요. 띄어쓰기는 무시해요.</p>
+    <div id="fb"></div><button class="btn" id="sb">확인</button></form>
+    <button class="btn ghost" id="ov" style="margin-top:8px" hidden>사실 맞았어요 · 정답 처리</button>
+    ${s.ans.length?'<button class="btn ghost" id="pv" style="margin-top:14px">← 이전 문제 보기</button>':''}</div>
+    <button class="btn ghost" id="qt" style="margin-top:14px">잠깐 쉬기 (홈으로)</button>`;
+  const a=app.querySelector('#a'), fb=app.querySelector('#fb'), sb=app.querySelector('#sb'), ov=app.querySelector('#ov');
+  a.focus(); let judged=null; const st={off:false};
+  const pill=app.querySelector('#sp');
+  pill.onclick=e=>{ e.preventDefault(); const on=toggleStar(i); st.off=!on; pill.classList.toggle('on',on); pill.textContent=on?'★ 즐겨찾기됨':'☆ 즐겨찾기';
+    // 답을 내기 전에 즐겨찾기를 끄면 이 문제는 건너뜀
+    if(judged===null && !on && !reviewable(p,i)){ s.q.splice(s.pos,1); save(); screenRTest(); } };
+  const pv=app.querySelector('#pv'); if(pv) pv.onclick=()=>screenReview('today', s.ans.length-1);
+  app.querySelector('#f').onsubmit=e=>{ e.preventDefault();
+    if(judged===null){ if(pv) pv.hidden=true;
+      const val=a.value.trim(); if(!val){ a.focus(); return; }
+      const dk=/^(몰라|모름|모르겠어|모르겠음|모르겠다|몰라요|모르겠어요|\?+)$/.test(val.replace(/\s/g,''));
+      judged=dk?false:grade(i,val); a.readOnly=true;
+      fb.innerHTML=`<div class="fb ${judged?'ok':'ng'}"><strong>${judged?'정답':dk?'모르는 단어':'오답'}</strong><span class="ko">${meanHtml(i)}</span>${judged||dk?'':`<div class="mine">내 답: ${esc(val)}</div>`}</div>${exBlock(i)}<p class="mute" style="margin:0">${judged?'즐겨찾기 단어는 오늘의 복습에서 3번 연속 맞히면 매일 복습에서 빠져요(즐겨찾기에는 남아요).':'틀린 단어는 즐겨찾기에 들어가 내일 다시 나와요.'}</p>`;
+      sb.textContent='다음'; ov.hidden=judged||dk; a.focus();
+      ov.onclick=()=>{ judged=true; ov.hidden=true; fb.querySelector('.fb').className='fb ok'; fb.querySelector('strong').textContent='정답 처리됨'; a.focus(); };
+      return;
+    }
+    s.ans.push([i,judged?1:0,a.value.trim()]); applyResult(p,i,judged,true); if(st.off) delete p.wb[i];
+    s.pos++; save(); screenRTest();
+  };
+  app.querySelector('#qt').onclick=screenHome; bindBack();
+}
+function finishToday(){
+  const p=prof(), s=p.rsession, t=today(); const ok=s.ans.filter(x=>x[1]).length, tot=s.ans.length;
+  p.rlog=p.rlog||{}; p.rlog[t]=(p.rlog[t]||0)+tot; p.rsession=null; save(); window.scrollTo(0,0);
+  app.innerHTML=`${back()}<div class="card pop"><div class="res-head"><div><b style="font-size:20px">오늘의 복습</b><div class="mute">${esc(db.current)} · ${fmt(t)}</div></div><div class="big" style="color:var(--acc)">${tot?Math.round(ok/tot*100):0}%</div></div>
+    <p>${tot}개 중 <b>${ok}개</b> 맞혔어요.</p><p class="mute">틀린 단어는 즐겨찾기에 들어가 내일 다시 나와요.</p>
+    <ul class="words" id="wl">${s.ans.map(([i,o])=>`<li><span class="n"><span class="okx ${o?'o':'x'}">${o?'○':'×'}</span></span><span class="en">${esc(WORDS[i][0])} <small class="pr">${esc(WORDS[i][2])}</small>${starBtn(i)}</span><span class="ko">${meanHtml(i)}</span></li>`).join('')}</ul></div>
+    <button class="btn" id="hm" style="margin-top:14px">홈으로</button>`;
+  bindBack(); bindStars(app.querySelector('#wl')); app.querySelector('#hm').onclick=screenHome;
+}
 function screenStats(sort){
   const p=prof(); if(!p) return screenLogin(); window.scrollTo(0,0);
   let ids=Object.entries(p.srs).filter(([,v])=>v.w>0).map(([i])=>+i);
@@ -618,18 +694,18 @@ function screenHelp(){
   app.innerHTML=`${db.auth&&prof()?back():'<button class="back" id="bkl">← 처음으로</button>'}<div class="card pop help"><h1>사용 방법</h1>
   <p class="mute">수능 영단어 ${WORDS.length.toLocaleString()}개를 ${DAYS} Day에 걸쳐 외우는 단어장이에요.</p>
   <h2>1. 시작하기</h2><ul><li>처음이면 이름과 숫자 4자리 비밀번호를 정해서 입력하세요.</li><li>기록은 서버에 자동 저장돼요. 다른 폰이나 컴퓨터에서도 같은 이름과 비밀번호로 이어서 할 수 있어요.</li><li>오른쪽 위에 '✓ 저장됨'이 보이면 저장이 끝난 거예요. 인터넷이 끊겨도 폰에 잠시 보관했다가 연결되면 저장돼요.</li><li>비밀번호를 잊으면 선생님께 말하면 바꿔 줄 수 있어요.</li></ul>
-  <h2>2. 하루 공부 흐름</h2><ul><li>외우기: 그날의 새 단어 50개 안팎을 발음, 뜻, 예문과 함께 봐요. '뜻 가리기'를 켜고 단어를 누르면 하나씩 확인할 수 있어요.</li><li>테스트: 영어 단어를 보고 한국어 뜻을 적어요. Day 2부터는 복습 단어 20개가 섞여 나와서 모두 70개 안팎이에요.</li><li>결과: 정답률과 틀린 단어가 나와요. 캡처해서 선생님께 보내 주세요.</li></ul>
+  <h2>2. 하루 공부 흐름</h2><ul><li>외우기: 그날의 새 단어 50개 안팎을 발음, 뜻, 예문과 함께 봐요. '뜻 가리기'를 켜고 단어를 누르면 하나씩 확인할 수 있어요.</li><li>테스트: 영어 단어를 보고 한국어 뜻을 적어요. 그날의 새 단어만 나와요.</li><li>오늘의 복습: 홈의 '오늘의 복습'에서 복습할 단어를 따로 풀어요. 매일 해 주세요.</li><li>결과: 정답률과 틀린 단어가 나와요. 캡처해서 선생님께 보내 주세요.</li></ul>
   <h2>3. 채점 규칙</h2><ul><li>뜻이 여러 개면 하나만 맞혀도 정답이에요.</li><li>띄어쓰기는 무시해요.</li><li>모르면 '몰라'라고 적으세요. 오답으로 기록되고 복습에 나와요.</li><li>맞게 썼는데 오답이 나오면 '사실 맞았어요'를 눌러 정답으로 바꿀 수 있어요.</li><li>답을 내면 품사, 동사의 과거·과거분사, 예문과 해석, 표현·주의(숙어, 헷갈리는 단어)가 나와요. 외우기 화면에서도 똑같이 볼 수 있어요.</li></ul>
-  <h2>4. 망각곡선 복습</h2><ul><li>틀린 단어는 다음 날 복습에 가장 먼저 나와요.</li><li>맞힌 단어는 1일, 3일, 7일, 14일, 30일 간격으로 다시 나와요.</li><li>복습 20개는 틀린 단어, 즐겨찾기한 단어(최대 8개, 오래 안 본 것부터), 복습할 때가 된 단어, 자주 틀린 단어 순서로 채워져요.</li></ul>
+  <h2>4. 오늘의 복습</h2><ul><li>즐겨찾기 단어(틀린 단어는 자동으로 들어가요)가 매일 나와요. 틀린 단어가 가장 먼저 나와요.</li><li>즐겨찾기 단어를 오늘의 복습에서 3번 연속 맞히면 매일 복습에서는 빠져요. 즐겨찾기에는 그대로 남아요. 다시 틀리면 매일 복습으로 돌아와요.</li><li>맞힌 단어는 2주 뒤에 한 번 더 확인하고, 그 뒤로는 30일마다 확인해요.</li><li>개수 제한 없이 한 번에 다 풀어요. 중간에 나가면 '이어서 하기'로 계속할 수 있어요.</li><li>풀다가 즐겨찾기(★)를 끄면 그 단어는 남은 문제에서 빠져요.</li></ul>
   <h2>5. 즐겨찾기</h2><ul><li>틀린 단어는 Day와 상관없이 자동으로 즐겨찾기에 모여요.</li><li>맞혔어도 잘 안 외워지는 단어는 ☆를 눌러 직접 추가하세요. 외우기 화면, 테스트 결과, 지난 Day 보기 어디서든 누를 수 있어요.</li><li>자주 틀린 순, 최근 순으로 정렬할 수 있어요.</li><li>다 외웠으면 '외웠어요'로 빼요. 실수로 뺐으면 바로 '되돌리기'를 누르세요.</li><li>'즐겨찾기 테스트'로 즐겨찾기 단어만 따로 시험 볼 수 있어요. 10개, 20개, 전체 중에 고르면 돼요. 맞혀도 자동으로 빠지지 않으니, 다 외웠다 싶은 단어만 ★를 눌러 직접 빼세요.</li><li>시험 도중에 나가면 '이어서 하기'로 이어 보거나 '새로 시작하기'로 처음부터 볼 수 있어요.</li></ul>
-  <h2>6-2. 지난 Day 재시험</h2><ul><li>홈의 '지난 Day 단어 보기'에서 끝낸 Day를 누르고 '재시험 보기'를 누르면 그 Day 단어만 다시 시험 볼 수 있어요.</li><li>중간에 나가면 '재시험 이어서 하기'로 이어 보거나 '처음부터 재시험'으로 새로 볼 수 있어요.</li><li>진도나 하루 2 Day 제한에는 영향이 없고, 틀린 단어는 즐겨찾기와 복습에 반영돼요.</li></ul>
+  <h2>6-2. 지난 Day 재시험</h2><ul><li>홈의 '지난 Day 단어 보기'에서 끝낸 Day를 누르고 '재시험 보기'를 누르면 그 Day 단어만 다시 시험 볼 수 있어요.</li><li>중간에 나가면 '재시험 이어서 하기'로 이어 보거나 '처음부터 재시험'으로 새로 볼 수 있어요.</li><li>진도에는 영향이 없고, 틀린 단어는 즐겨찾기와 오늘의 복습에 반영돼요.</li></ul>
   <h2>6-1. 틀린 횟수 보기</h2><ul><li>홈의 '틀린 횟수 보기'에서 한 번이라도 틀린 단어를 전부 볼 수 있어요. 단어마다 몇 번 틀리고 몇 번 맞혔는지 나와요.</li><li>즐겨찾기에서 뺀 단어도 여기에는 남아 있어요.</li></ul>
   <h2>6. 하루 공부량</h2><ul><li>Day를 끝내면 다음 Day가 바로 열려요. 하루에 하는 Day 수에는 제한이 없어요.</li><li>중간에 나가도 괜찮아요. 홈에서 '이어서 하기'를 누르면 하던 곳부터 계속돼요.</li></ul>
   
   </div>`;
   bindBack(); const bl=app.querySelector('#bkl'); if(bl) bl.onclick=screenLogin;
 }
-window.__dal={grade,variants,splitTop,WORDS,pickReview,applyResult};
+window.__dal={grade,variants,splitTop,WORDS,pickReview,applyResult,todayList};
 app.innerHTML='<div class="card"><p class="mute" style="margin:0">단어장을 불러오는 중…</p></div>';
 fetch('data.json',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ WORDS=d.w; DSTART=d.d; DAYLIST=d.days||null; DAYS=DAYLIST?DAYLIST.length:DSTART.length; CV=d.cv||1; window.__dal.WORDS=WORDS; if(!CFG.url){ app.innerHTML='<div class="card"><h2>서버 설정이 필요해요</h2><p class="mute">config.js에 Supabase 주소와 키를 넣어 주세요.</p></div>'; return; } if(db.auth && db.profiles[db.current]){ screenHome(); refreshFromServer(); if(db.dirty) schedule(500); } else screenLogin(); }).catch(()=>{ app.innerHTML='<div class="card"><h2>단어장을 불러오지 못했어요</h2><p class="mute">인터넷 연결을 확인하고 새로고침해 주세요.</p></div>'; });
 }
