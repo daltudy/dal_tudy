@@ -79,7 +79,7 @@ textarea{min-height:96px;font-size:13px;resize:vertical;word-break:break-all}
 .ko .pos{margin-left:0;margin-right:6px;vertical-align:1px}.mg{margin-right:8px}.fb .ko{display:block;margin-top:2px}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--bg);color:var(--mute)}
 .tag.new{color:var(--acc)}.tag.rev{color:var(--ng)}
-.qword{font:700 clamp(38px,11vw,54px)/1.1 "Source Serif 4",Georgia,serif;text-align:center;margin:28px 0 30px;overflow-wrap:anywhere}
+.qword{font:700 clamp(38px,11vw,54px)/1.1 "Source Serif 4",Georgia,serif;text-align:center;margin:28px 0 30px;overflow-wrap:normal;word-break:keep-all}
 .qtop{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute)}
 .hint{font-size:13px;color:var(--mute);margin:8px 2px 14px}
 .fb{border-radius:12px;padding:14px;margin:12px 0}
@@ -127,6 +127,10 @@ const REVIEW = 20, FAV_MAX = 8;
 const INTERVAL = [1, 1, 3, 7, 14, 30];
 const KEY = 'dalvoca:v2';
 const app = document.getElementById('app');
+// 긴 단어(acknowledgement 등)가 중간에서 잘리지 않게, 한 줄에 들어갈 때까지 글자 크기를 줄임
+function fitQ(){ document.querySelectorAll('.qword').forEach(el=>{ el.style.fontSize=''; let f=parseFloat(getComputedStyle(el).fontSize); while(el.scrollWidth>el.clientWidth+1 && f>20){ f-=2; el.style.fontSize=f+'px'; } }); }
+new MutationObserver(fitQ).observe(app,{childList:true,subtree:true});
+addEventListener('resize',fitQ); if(document.fonts) document.fonts.ready.then(fitQ);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- storage + cloud ---------- */
