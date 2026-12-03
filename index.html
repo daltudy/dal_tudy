@@ -198,7 +198,10 @@ function grade(i, answer){ const acc = accepted(i); return answer.split(/[,/;]/)
 
 /* ---------- profile & SRS ---------- */
 // 단어장 구성이 바뀌면(cv) 진도만 처음부터: 복습 기록(srs)과 즐겨찾기(wb)는 유지
-function migrateP(p){ if(!p || !p.srs || (p.cv||1)>=CV) return false; p.next=1; p.session=null; p.results={}; p.log={}; if(p.fsession && p.fsession.day) p.fsession=null; p.cv=CV; return true; }
+function migrateP(p){ if(!p || !p.srs || (p.cv||1)>=CV) return false; p.next=1; p.session=null; p.results={}; p.log={}; if(p.fsession && p.fsession.day) p.fsession=null;
+  // cv 3(2026-12-03): 학습 기록 전체 초기화(학습한 단어·복습 기록·즐겨찾기·오늘의 복습까지)
+  if((p.cv||1)<3 && CV>=3){ p.srs={}; p.wb={}; p.fsession=null; p.rsession=null; p.rlog={}; }
+  p.cv=CV; return true; }
 function prof(){ const p=db.profiles[db.current]; if(migrateP(p)) save(); return p; }
 function newProfile(){ return {cv:CV, next:1, srs:{}, log:{}, results:{}, session:null, created:today()}; }
 function doneToday(p){ return p.log[today()] || 0; }
