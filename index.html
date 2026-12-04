@@ -219,7 +219,7 @@ function hl(i){ const w=WORDS[i][0], ex=esc(WORDS[i][3]); const toks=w.toLowerCa
 function posTag(i){ const p=WORDS[i][6]; return p?`<span class="pos">${esc(p)}</span>`:''; }
 function meanHtml(i){ const g=WORDS[i][8]||[[WORDS[i][6],WORDS[i][1]]]; return g.map(([p,t])=>`<span class="mg">${p?`<span class="pos">${esc(p)}</span>`:''}<span class="mt">${esc(t)}</span></span>`).join(' '); }
 function formsLine(i){ let f=WORDS[i][7]; if(!f) return ''; const irr=f[0]==='*'; if(irr) f=f.slice(1); return `<div class="forms">과거 · 과거분사 <b class="${irr?'irr':''}">${esc(f)}</b>${irr?'<span class="irr-tag">불규칙</span>':''}</div>`; }
-function noteBox(i){ const n=WORDS[i][5]; return n?`<div class="note-box"><span>표현·주의</span>${esc(n)}</div>`:''; }
+function noteBox(i){ const n=WORDS[i][5]; return n?`<div class="note-box"><span>표현·주의</span>${esc(n).replace(/\n/g,'<br>')}</div>`:''; }
 function exsBlock(i){ return `<span class="exs">${formsLine(i)}${hl(i)}<br><span class="mute">${esc(WORDS[i][4])}</span>${noteBox(i)}</span>`; }
 function exBlock(i){ const [,,,ex,ko]=WORDS[i]; const m=formsLine(i); return `${m?`<div class="meta">${m}</div>`:''}<div class="ex"><div class="ex-en">${hl(i)}</div><div class="ex-ko">${esc(ko)}</div></div>${noteBox(i)}`; }
 function pickReview(p, d){
