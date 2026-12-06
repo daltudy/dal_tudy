@@ -56,7 +56,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--bg)}
 const CFG = window.DAL_CONFIG || {};
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let WORDS = [], DAYS = 0, PW = null, STUDENTS = [], sortKey = 'updated', q = '';
+let WORDS = [], DAYS = 0, GDAYS = 0, GITEMS = {}, PW = null, STUDENTS = [], sortKey = 'updated', q = '';
 try { PW = sessionStorage.getItem('dal_admin'); } catch(e) {}
 const dayNum = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
 const today = () => dayNum(new Date());
@@ -76,15 +76,21 @@ function studyDays(d){ const set=new Set([...Object.keys(d.log||{}),...Object.ke
 function summarize(s){
   const d = s.data || {}, res = Object.values(d.results || {}).sort((a,b)=>b.day-a.day);
   const recent = res.slice(0,3); let ok=0, tot=0; for(const r of recent){ ok+=r.n[0]+r.r[0]; tot+=r.n[1]+r.r[1]; }
-  return { name:s.name, day: Math.max(0,(d.next||1)-1), learned: Object.keys(d.srs||{}).length,
+  const g = d.gr || {}, gres = Object.values(g.results || {}).sort((a,b)=>b.day-a.day);
+  let gok=0, gtot=0; for(const r of gres.slice(0,3)){ gok+=r.ok; gtot+=r.n; }
+  const act = new Set([...studyDays(d), ...studyDays(g)]);
+  return { gday: Math.max(0,(g.next||1)-1), gacc: gtot? Math.round(gok/gtot*100) : null, gtoday: (g.log||{})[today()]||0, gfav: Object.keys(g.wb||{}).length,
+    gsolved: Object.keys(g.srs||{}).length, grleft: todayCount(g), grdone: (g.rlog||{})[today()]||0, gres,
+    name:s.name, day: Math.max(0,(d.next||1)-1), learned: Object.keys(d.srs||{}).length,
     strong: Object.values(d.srs||{}).filter(x=>x.last===1&&x.c>=2).length, fav: Object.keys(d.wb||{}).length,
     acc: tot? Math.round(ok/tot*100) : null, todayDone: (d.log||{})[today()]||0, updated: s.updated_at, created: s.created_at, res, data:d,
-    last: Math.max(0,...studyDays(d)), d7: [...studyDays(d)].filter(x=>x>today()-7).length, rleft: todayCount(d), rdone: (d.rlog||{})[today()]||0 };
+    last: Math.max(0,...act), d7: [...act].filter(x=>x>today()-7).length, rleft: todayCount(d), rdone: (d.rlog||{})[today()]||0 };
 }
 
 async function boot(){
   if(!CFG.url){ app.innerHTML='<div class="card"><h2>config.js 설정이 필요해요</h2></div>'; return; }
   try{ const d = await (await fetch('data.json')).json(); WORDS=d.w; DAYS=(d.days||d.d).length; }catch(e){}
+  try{ const g = await (await fetch('grammar.json')).json(); GDAYS=g.days.length; GITEMS=g.items; }catch(e){}
   if(PW) return load();
   try{ const st = await rpc('admin_status',{}); st.set ? screenLogin() : screenSetup(); }
   catch(e){ app.innerHTML='<div class="card"><h2>서버에 연결하지 못했어요</h2><p class="mute">Supabase 프로젝트가 일시 정지됐을 수 있어요. 대시보드에서 Resume project를 눌러 주세요.</p></div>'; }
@@ -110,7 +116,7 @@ async function load(){
 }
 function screenList(){
   const t=today(), list=STUDENTS.filter(s=>!q||s.name.includes(q));
-  const keyf={updated:s=>-new Date(s.updated), name:s=>s.name, day:s=>-s.day, acc:s=>s.acc==null?999:s.acc, fav:s=>-s.fav, last:s=>s.last, d7:s=>s.d7, rleft:s=>-s.rleft}[sortKey];
+  const keyf={gday:s=>-s.gday, updated:s=>-new Date(s.updated), name:s=>s.name, day:s=>-s.day, acc:s=>s.acc==null?999:s.acc, fav:s=>-s.fav, last:s=>s.last, d7:s=>s.d7, rleft:s=>-s.rleft}[sortKey];
   list.sort((a,b)=>{ const x=keyf(a), y=keyf(b); return x<y?-1:x>y?1:0; });
   const activeToday = STUDENTS.filter(s=>s.last===t).length;
   const accs = STUDENTS.map(s=>s.acc).filter(x=>x!=null); const avg = accs.length? Math.round(accs.reduce((a,b)=>a+b,0)/accs.length) : '-';
@@ -119,8 +125,8 @@ function screenList(){
   app.innerHTML=`<h1>학생 ${STUDENTS.length}명</h1><p class="mute">숫자는 서버에 저장된 기록 기준이에요. 학생 줄을 누르면 자세히 볼 수 있어요.</p>
   <div class="stats" style="margin-top:12px"><div class="stat"><b>${activeToday}</b><small>오늘 공부한 학생</small></div><div class="stat"><b>${avg}${avg==='-'?'':'%'}</b><small>최근 평균 정답률</small></div><div class="stat"><b class="${idle?'bad':''}">${idle}</b><small>3일 이상 공부 안 함</small></div><div class="stat"><b>${DAYS}</b><small>전체 Day</small></div></div>
   <div class="tools"><input id="q" placeholder="이름 검색" value="${esc(q)}"><button class="btn ghost" id="rf">새로고침</button><button class="btn ghost" id="ex">전체 기록 내려받기</button></div>
-  <div class="card" style="padding:8px 14px">${list.length?`<table><thead><tr><th data-k="name">이름</th><th data-k="day" class="num">진도</th><th data-k="acc" class="num">최근 정답률</th><th class="num">오늘</th><th data-k="rleft" class="num">오늘의 복습</th><th data-k="d7" class="num">최근 7일</th><th data-k="fav" class="num">즐겨찾기</th><th data-k="last">마지막 학습</th></tr></thead><tbody>
-  ${list.map(s=>`<tr data-n="${esc(s.name)}"><td class="nm">${esc(s.name)}</td><td class="num" data-l="진도">Day ${s.day}<div class="bar"><i style="width:${DAYS?Math.round(s.day/DAYS*100):0}%"></i></div></td><td class="num ${s.acc!=null&&s.acc<60?'bad':''}" data-l="정답률">${s.acc==null?'-':s.acc+'%'}</td><td class="num" data-l="오늘">${s.todayDone} Day</td><td class="num ${s.rleft>=100?'bad':''}" data-l="오늘의 복습">${s.rleft?s.rleft+'개 남음':s.rdone?'완료 ✓':'-'}</td><td class="num" data-l="최근 7일">${s.d7}/7일</td><td class="num" data-l="즐겨찾기">${s.fav}</td><td data-l="마지막 학습" class="${t-s.last>=3?'bad':''}">${lastTxt(s)}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">아직 학생이 없어요. 학생이 앱에서 이름과 비밀번호로 처음 들어오면 여기에 나타나요.</p>'}</div>`;
+  <div class="card" style="padding:8px 14px">${list.length?`<table><thead><tr><th data-k="name">이름</th><th data-k="day" class="num">진도</th><th data-k="acc" class="num">최근 정답률</th><th class="num">오늘</th><th data-k="gday" class="num">어법</th><th data-k="rleft" class="num">오늘의 복습</th><th data-k="d7" class="num">최근 7일</th><th data-k="fav" class="num">즐겨찾기</th><th data-k="last">마지막 학습</th></tr></thead><tbody>
+  ${list.map(s=>`<tr data-n="${esc(s.name)}"><td class="nm">${esc(s.name)}</td><td class="num" data-l="진도">Day ${s.day}<div class="bar"><i style="width:${DAYS?Math.round(s.day/DAYS*100):0}%"></i></div></td><td class="num ${s.acc!=null&&s.acc<60?'bad':''}" data-l="정답률">${s.acc==null?'-':s.acc+'%'}</td><td class="num" data-l="오늘">${s.todayDone} Day</td><td class="num" data-l="어법">${s.gday||s.gsolved?`Day ${s.gday}<div class="bar"><i style="width:${GDAYS?Math.round(s.gday/GDAYS*100):0}%"></i></div><small class="mute">${s.gacc==null?'':s.gacc+'% · '}오늘 ${s.gtoday}</small>`:'-'}</td><td class="num ${s.rleft>=100?'bad':''}" data-l="오늘의 복습">${s.rleft?s.rleft+'개 남음':s.rdone?'완료 ✓':'-'}</td><td class="num" data-l="최근 7일">${s.d7}/7일</td><td class="num" data-l="즐겨찾기">${s.fav}</td><td data-l="마지막 학습" class="${t-s.last>=3?'bad':''}">${lastTxt(s)}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">아직 학생이 없어요. 학생이 앱에서 이름과 비밀번호로 처음 들어오면 여기에 나타나요.</p>'}</div>`;
   const qi=app.querySelector('#q'); qi.oninput=()=>{ q=qi.value.trim(); const pos=qi.selectionStart; screenList(); const n=app.querySelector('#q'); n.focus(); n.setSelectionRange(pos,pos); };
   app.querySelector('#rf').onclick=load; app.querySelector('#ex').onclick=exportAll;
   app.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{ sortKey=th.dataset.k; screenList(); });
@@ -131,9 +137,12 @@ function screenStudent(name){
   const wrong=Object.entries(s.data.srs||{}).filter(([,v])=>v.w>0).sort((a,b)=>b[1].w-a[1].w).slice(0,20);
   app.innerHTML=`<button class="back" id="bk">← 학생 목록</button><div class="card"><h1>${esc(s.name)}</h1><p class="mute">가입 ${new Date(s.created).toLocaleDateString('ko-KR')} · 마지막 저장 ${ago(s.updated)}</p>
   <div class="stats" style="margin-top:12px"><div class="stat"><b>Day ${s.day}</b><small>완료한 Day</small></div><div class="stat"><b>${s.learned}</b><small>학습한 단어</small></div><div class="stat"><b>${s.strong}</b><small>장기 기억</small></div><div class="stat"><b>${s.fav}</b><small>즐겨찾기</small></div></div><p class="mute" style="margin:8px 0 0">오늘의 복습: ${s.rleft?s.rleft+'개 남음':s.rdone?'오늘 완료 ✓':'없음'} · 마지막 학습 ${(()=>{const t=today();return !s.last?'-':s.last===t?'오늘':(t-s.last)+'일 전'})()}</p></div>
-  <div class="card"><h2>최근 14일</h2><div class="cal">${Array.from({length:14},(_,k)=>today()-13+k).map(dd=>{const dn=(s.data.log||{})[dd]||0, rn=(s.data.rlog||{})[dd]||0, on=studyDays(s.data).has(dd); return `<div class="cd ${on?'on':''}"><small>${fmt(dd)}</small><b>${dn?dn+' Day':on?'·':''}</b><small>${rn?'복습 '+rn:''}</small></div>`}).join('')}</div><p class="mute" style="margin:8px 0 0">날짜별로 끝낸 Day 수와 오늘의 복습에서 푼 단어 수예요. 진하게 표시된 날은 공부한 날이에요.</p></div>
+  <div class="card"><h2>최근 14일</h2><div class="cal">${Array.from({length:14},(_,k)=>today()-13+k).map(dd=>{const dn=(s.data.log||{})[dd]||0, rn=(s.data.rlog||{})[dd]||0, on=studyDays(s.data).has(dd)||studyDays(s.data.gr||{}).has(dd); return `<div class="cd ${on?'on':''}"><small>${fmt(dd)}</small><b>${dn?dn+' Day':on?'·':''}</b><small>${rn?'복습 '+rn:''}</small></div>`}).join('')}</div><p class="mute" style="margin:8px 0 0">날짜별로 끝낸 Day 수와 오늘의 복습에서 푼 단어 수예요. 진하게 표시된 날은 공부한 날이에요.</p></div>
   <div class="card"><h2>Day별 결과</h2>${s.res.length?`<table><thead><tr><th>Day</th><th>날짜</th><th class="num">새 단어</th><th class="num">복습</th><th class="num">정답률</th></tr></thead><tbody>${s.res.map(r=>{const t=r.n[1]+r.r[1],o=r.n[0]+r.r[0],pc=t?Math.round(o/t*100):0;return `<tr style="cursor:default"><td class="nm">Day ${r.day}</td><td data-l="날짜">${fmt(r.date)}</td><td class="num" data-l="새 단어">${r.n[0]}/${r.n[1]}</td><td class="num" data-l="복습">${r.r[1]?r.r[0]+'/'+r.r[1]:'-'}</td><td class="num ${pc<60?'bad':pc>=90?'good':''}" data-l="정답률">${pc}%</td></tr>`}).join('')}</tbody></table>`:'<p class="mute">아직 끝낸 Day가 없어요.</p>'}</div>
   <div class="card"><h2>자주 틀린 단어</h2>${wrong.length?`<ul class="words">${wrong.map(([i,v])=>`<li><span class="en">${esc((WORDS[i]||[])[0]||'#'+i)}</span> <span class="mute">${esc((WORDS[i]||[])[1]||'')}</span> <span class="bad">${v.w}번</span></li>`).join('')}</ul>`:'<p class="mute">아직 틀린 단어가 없어요.</p>'}</div>
+  <div class="card"><h2>영어 어법</h2>${s.gday||s.gsolved?`<div class="stats"><div class="stat"><b>Day ${s.gday}${GDAYS?' / '+GDAYS:''}</b><small>완료한 Day</small></div><div class="stat"><b>${s.gsolved}</b><small>푼 문장</small></div><div class="stat"><b>${s.gacc==null?'-':s.gacc+'%'}</b><small>최근 정답률</small></div><div class="stat"><b>${s.gfav}</b><small>즐겨찾기</small></div></div>
+  <p class="mute" style="margin:8px 0 0">오늘의 복습: ${s.grleft?s.grleft+'개 남음':s.grdone?'오늘 완료 ✓':'없음'} · 오늘 끝낸 Day ${s.gtoday}개</p>
+  ${s.gres.length?`<table style="margin-top:10px"><thead><tr><th>Day</th><th>날짜</th><th class="num">맞힘</th><th class="num">정답률</th></tr></thead><tbody>${s.gres.map(r=>`<tr style="cursor:default"><td class="nm">Day ${r.day}</td><td data-l="날짜">${fmt(r.date)}</td><td class="num" data-l="맞힘">${r.ok}/${r.n}</td><td class="num ${r.n&&r.ok/r.n<0.6?'bad':''}" data-l="정답률">${r.n?Math.round(r.ok/r.n*100):0}%</td></tr>`).join('')}</tbody></table>`:''}`:'<p class="mute" style="margin:0">아직 어법을 시작하지 않았어요.</p>'}</div>
   <div class="card"><h2>계정 관리</h2><p class="mute">학생이 비밀번호를 잊었을 때 새 비밀번호를 정해 주세요. 10번 틀려서 잠긴 것도 같이 풀려요.</p>
   <div class="row"><input id="np" inputmode="numeric" maxlength="4" placeholder="새 비밀번호 (숫자 4자리)"><button class="btn" id="rp">비밀번호 바꾸기</button></div><p class="msg" id="m1"></p>
   <div style="margin-top:18px"><button class="btn ghost" id="del">학생 삭제</button><span id="cf" hidden> <button class="btn red" id="del2">정말 삭제 (되돌릴 수 없음)</button></span></div><p class="msg" id="m2"></p></div>`;

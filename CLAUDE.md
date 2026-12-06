@@ -1,4 +1,6 @@
-# 달쌤 수능 영단어 (dal_tudy) — 작업 인수인계
+# 달쌤 학습 앱 (dal_tudy) — 작업 인수인계
+
+영어 단어(index.html 본체) + 영어 어법(grammar.js, 2026-12-06 추가). 로그인 후 첫 화면은 과목 선택 홈(screenHub).
 
 이 저장소에서 작업하는 Claude가 먼저 읽는 문서예요. 공개 저장소라 비밀 정보는 넣지 않아요.
 
@@ -58,7 +60,17 @@
 - 틀린 횟수 보기 페이지, 사용법 페이지, 모든 화면 '← 홈으로'.
 - 외우기·지난 Day·즐겨찾기·틀린 횟수 목록·답 확인 화면: 뜻 앞에 품사 칩(`meanHtml`, 단어 옆 칩은 사용자 요청으로 없앰). 뜻 가리기 때 품사는 보이고 뜻만 가림. 목록의 뜻 영역에 변화형·예문·표현·주의(뜻 가리기 시 함께 숨김). 답 확인 화면(exBlock)에도 품사·변화형·표현·주의. 문제 화면에는 표시하지 않음(힌트 방지).
 
+## 영어 어법 (grammar.js + grammar.json, 2026-12-06)
+- 기출 어법 문항(평가원·교육청 194 + 경찰대·사관 61 = 255문항)의 밑줄·네모를 한 문장 OX 1,351개로 쪼갬(O 944 / X 407). 정답은 정답표시 원본과 전수 대조함. 출처는 "2009학년도 수능 21번" 형식만, 교재명은 적지 않음.
+- grammar.json: `{groups:[{key,title,card:[개념 카드 줄]}], days:[{day,group,title,items:[id]}], items:{id:{src,pre,hl,post,ans:'O'|'X',fix,why,ctx,tag}}}`. 68 Day(개념별, Day당 16~25개, Day마다 X 비율 비슷하게). 네모 문항의 O/X 한 쌍은 같은 Day에 넣지 않음. ctx = 판단에 필요한 앞 문장(290개, 회색 표시).
+- item id는 학생 기록 키라서 절대 바꾸지 않기. 문장 추가는 새 id로, Day 재편성 시 gr.gv(버전) 도입 검토.
+- 학생 기록: 프로필 안 `gr` 칸 {next, srs{id:{w,c,last,due,seen,r}}, wb{id:[틀린횟수,날짜]}, log, rlog, results{day:{day,date,ok,n,wrong}}, session, rsession, fsession}. 서버 SQL 변경 없음. mergeP가 DALG.merge로 gr도 합침. 단어 migrateP(cv)는 gr을 건드리지 않음.
+- 흐름: 어법 홈 → Day(개념 카드 → OX → 즉시 정답·이유·고친 형태) → 결과(틀린 문장 바로 다시 풀기). 틀리면 자동 즐겨찾기. 오늘의 복습·졸업(3연속)·14일/30일 확인 규칙은 단어와 같음. Day 수 제한 없음. 지난 Day 보기·재시험, 즐겨찾기 목록·테스트.
+- index.html이 window.DAL(app, esc, prof, save, today, shuffle, screenHub, CHECK_FIRST, CHECK_NEXT, GRAD)을 내주고 grammar.js가 window.DALG(load, home, summary, merge)를 내줌. 원본 작업 파일: /home/claude/grammar (세션 바뀌면 없음).
+- 새 과목(영어 구문·국어 문법)은 같은 OX 형식이면 grammar.js를 과목별 데이터로 일반화해서 붙이면 됨.
+
 ## 관리자 페이지 (admin.html)
+- 어법: 목록에 '어법' 칸(Day, 최근 3 Day 정답률, 오늘 끝낸 Day), 상세에 '영어 어법' 카드(Day별 결과). 마지막 학습·최근 7일·14일 달력은 단어+어법 활동을 합쳐 계산.
 - 학생 목록: 진도, 최근 정답률, 오늘 Day 수, 오늘의 복습(남은 개수/완료), 최근 7일 공부한 날, 즐겨찾기, 마지막 학습(srs.seen·log·rlog 중 최근 날짜, 3일 이상이면 빨강). 상세: 최근 14일 달력(날짜별 Day 수·복습 개수). todayCount는 학생 앱 todayList와 같은 규칙이니 한쪽을 바꾸면 같이 바꿀 것.
 
 ## 로컬 테스트 방법

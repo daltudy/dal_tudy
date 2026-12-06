@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>달쌤 수능 영단어</title>
+<title>달쌤 학습 앱</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
 <style>
@@ -115,7 +115,7 @@ textarea{min-height:96px;font-size:13px;resize:vertical;word-break:break-all}
 </head>
 <body>
 <div class="wrap">
-<header><button class="brand" id="brand">달쌤 <span>수능 영단어</span></button><div class="hr"><span class="sync" id="sync"></span><button class="who" id="help">사용법</button><button class="who" id="who" hidden></button></div></header>
+<header><button class="brand" id="brand">달쌤 <span>학습 앱</span></button><div class="hr"><span class="sync" id="sync"></span><button class="who" id="help">사용법</button><button class="who" id="who" hidden></button></div></header>
 <div id="warn"></div>
 <main id="app"></main>
 </div>
@@ -160,6 +160,7 @@ function mergeP(a,b){
   o.results=o.results||{}; for(const [k,v] of Object.entries(b.results||{})) if(!o.results[k]) o.results[k]=v;
   o.wb=o.wb||{}; for(const [k,v] of Object.entries(b.wb||{})){ const x=o.wb[k]; o.wb[k]= x ? [Math.max(x[0],v[0]),Math.max(x[1],v[1])] : v; }
   if(o.session && o.session.day < o.next && b.next>a.next) o.session=null;
+  if(a.gr||b.gr) o.gr = window.DALG ? window.DALG.merge(a.gr,b.gr) : (a.gr||b.gr); // 어법 기록
   return o;
 }
 async function syncNow(ka){
@@ -271,8 +272,8 @@ function setWho(){ const w=document.getElementById('who'); if(db.auth){ w.hidden
 function screenLogin(msg){
   setWho();
   app.innerHTML = `<div class="card pop">
-    <h1>Day 1부터<br>하루 50단어씩</h1>
-    <p class="mute">수능 영단어 ${WORDS.length.toLocaleString()}개 · ${DAYS} Day. 기록은 서버에 자동 저장돼서 어느 폰에서든 이름과 비밀번호로 이어서 할 수 있어요.</p>
+    <h1>영어 단어 · 어법<br>매일 조금씩</h1>
+    <p class="mute">수능 영단어 ${WORDS.length.toLocaleString()}개와 기출 어법 OX. 기록은 서버에 자동 저장돼서 어느 폰에서든 이름과 비밀번호로 이어서 할 수 있어요.</p>
     <form id="f" style="margin-top:16px">
     <label class="mute" for="nm">이름</label><input type="text" id="nm" maxlength="20" placeholder="예: 달쌤" autocomplete="username" style="margin:6px 0 12px">
     <label class="mute" for="pw">비밀번호 (숫자 4자리)</label><input type="password" id="pw" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="····" style="margin:6px 0 12px">
@@ -306,7 +307,7 @@ function enter(n,pin,r,isNew){
   db={profiles:{[n]: server || newProfile()}, current:n, auth:{name:n,pin,rev:r.rev}, dirty:false};
   if(!server){ db.dirty=true; }
   persist(); setWho(); if(db.dirty) schedule(300);
-  screenHome();
+  screenHub();
 }
 function screenWelcome(){
   app.innerHTML=`<div class="card pop"><h1>환영해요!</h1><p class="mute">이제 기록이 서버에 자동으로 저장돼요. 백업 코드는 더 이상 필요 없어요.</p>
@@ -317,7 +318,7 @@ function screenWelcome(){
 async function refreshFromServer(){
   if(!db.auth || !CFG.url) return;
   try{ const A=db.auth; const r=await rpc('st_login',{p_name:A.name,p_pin:A.pin,p_create:false});
-    if(r.ok){ if(r.rev>A.rev){ const local=prof(); db.profiles[A.name]= db.dirty ? mergeP(local, r.data) : (r.data&&r.data.srs?r.data:local); A.rev=r.rev; persist(); if(db.dirty) schedule(300); if(!app.querySelector('#a')) screenHome(); } setStatus(db.dirty?'saving':'ok'); }
+    if(r.ok){ if(r.rev>A.rev){ const local=prof(); db.profiles[A.name]= db.dirty ? mergeP(local, r.data) : (r.data&&r.data.srs?r.data:local); A.rev=r.rev; persist(); if(db.dirty) schedule(300); if(!app.querySelector('#a')) rerenderTop(); } setStatus(db.dirty?'saving':'ok'); }
     else if(r.error==='wrong_pin'||r.error==='not_found'){ db={profiles:{},current:null}; persist(); screenLogin('비밀번호가 바뀌었어요. 새 비밀번호로 다시 들어와 주세요.'); }
   }catch(e){ setStatus('offline'); }
 }
@@ -338,8 +339,8 @@ function screenHome(){
   else cta = `<button class="btn" id="go">Day ${p.next} 시작</button>`;
   const bkAge = p.bk ? today()-p.bk : null;
   const nudge = '' && learned>0 && (bkAge===null || bkAge>=3) ? `<div class="warn" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>${bkAge===null?'아직 백업한 적이 없어요.':`마지막 백업 ${bkAge}일 전`} 기록이 지워질 수 있으니 백업해 두세요.</span><button class="mini" id="nbk">백업</button></div>` : '';
-  app.innerHTML = `${nudge}<div class="card pop">
-    <p class="mute" style="margin:0">${esc(db.current)}님의 학습</p>
+  app.innerHTML = `${nudge}<button class="back" id="hb">← 과목 선택</button><div class="card pop">
+    <p class="mute" style="margin:0">${esc(db.current)}님의 영어 단어</p>
     <h1>${finished?'완주':'Day '+(p.session?p.session.day:p.next)}<span class="mute" style="font-size:18px;font-weight:500"> / ${DAYS}</span></h1>
     <div class="bar"><i style="width:${Math.round((p.next-1)/DAYS*100)}%"></i></div>
     <div class="stats"><div class="stat"><b>${learned}</b><small>학습한 단어</small></div><div class="stat"><b>${strong}</b><small>장기 기억</small></div><div class="stat"><b>${doneT}</b><small>오늘 완료</small></div></div>
@@ -350,6 +351,7 @@ function screenHome(){
     <div class="card"><h2>지난 Day 단어 보기</h2><p class="mute" style="margin:0">완료한 Day를 누르면 단어와 틀린 횟수를 볼 수 있어요.</p>
     <div class="days">${Array.from({length:DAYS},(_,k)=>k+1).map(d=>`<button class="day ${d<p.next?'done':''} ${d===p.next?'next':''}" data-d="${d}" ${d<p.next?'':'disabled'}>${d}</button>`).join('')}</div></div>
 `;
+  app.querySelector('#hb').onclick=screenHub;
   const go=app.querySelector('#go'); if(go) go.onclick=()=>{ if(!p.session) startDay(p); screenStudyOrTest(); };
   const rv=app.querySelector('#rvgo'); if(rv) rv.onclick=()=>{ startToday(); };
   app.querySelectorAll('.day.done').forEach(b=>b.onclick=()=>screenDayList(+b.dataset.d));
@@ -515,7 +517,7 @@ function screenRestore(){
 }
 
 document.getElementById('who').onclick=logout;
-document.getElementById('brand').onclick=()=>{ if(WORDS.length) { db.auth&&prof()?screenHome():screenLogin(); } };
+document.getElementById('brand').onclick=()=>{ if(WORDS.length) { db.auth&&prof()?screenHub():screenLogin(); } };
 document.getElementById('help').onclick=()=>{ if(WORDS.length) screenHelp(); };
 
 function screenWrong(sort){
@@ -712,10 +714,27 @@ function screenHelp(){
   </div>`;
   bindBack(); const bl=app.querySelector('#bkl'); if(bl) bl.onclick=screenLogin;
 }
+/* ---------- 과목 선택 홈 ---------- */
+function screenHub(){
+  setWho(); const p=prof(); if(!p) return screenLogin(); window.scrollTo(0,0);
+  const vq=todayList(p).length, vfin=p.next>DAYS, G=window.DALG, gs=G&&G.summary(p);
+  app.innerHTML=`<div id="hub" class="hub"><div class="card pop"><p class="mute" style="margin:0">${esc(db.current)}님의 학습</p><h1>오늘 뭐부터 할까요?</h1></div>
+    <div class="card"><div class="hubrow"><h2>영어 단어</h2><span class="mute">${vfin?'완주':`Day ${p.session?p.session.day:p.next} / ${DAYS}`}</span></div>
+    <div class="bar"><i style="width:${Math.round(Math.min(p.next-1,DAYS)/DAYS*100)}%"></i></div><p class="mute" style="margin:6px 0 0">${vq?`오늘의 복습 ${vq}개`:'오늘의 복습 없음'}</p><button class="btn" id="hv">영어 단어</button></div>
+    <div class="card"><div class="hubrow"><h2>영어 어법</h2><span class="mute">${gs?(gs.next>gs.days?'완주':`Day ${gs.session||gs.next} / ${gs.days}`):''}</span></div>
+    <div class="bar"><i style="width:${gs?Math.round(gs.done/gs.days*100):0}%"></i></div><p class="mute" style="margin:6px 0 0">${gs?(gs.review?`오늘의 복습 ${gs.review}개`:'오늘의 복습 없음'):'불러오는 중…'}</p><button class="btn" id="hg">영어 어법</button></div>
+    <p class="note">영어 구문 · 국어 문법은 준비 중이에요.</p></div>`;
+  app.querySelector('#hv').onclick=screenHome;
+  app.querySelector('#hg').onclick=()=>{ if(window.DALG) window.DALG.home(); };
+  if(!gs && G) G.load().then(()=>{ if(app.querySelector('#hub')) screenHub(); }).catch(()=>{});
+}
+function rerenderTop(){ if(app.querySelector('#hub')) screenHub(); else if(app.querySelector('#wbk')) screenHome(); else if(app.querySelector('#ghome') && window.DALG) window.DALG.home(); }
+window.DAL={app,esc,prof,save,today,shuffle,screenHub,CHECK_FIRST,CHECK_NEXT,GRAD};
 window.__dal={grade,variants,splitTop,WORDS,pickReview,applyResult,todayList};
 app.innerHTML='<div class="card"><p class="mute" style="margin:0">단어장을 불러오는 중…</p></div>';
-fetch('data.json',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ WORDS=d.w; DSTART=d.d; DAYLIST=d.days||null; DAYS=DAYLIST?DAYLIST.length:DSTART.length; CV=d.cv||1; window.__dal.WORDS=WORDS; if(!CFG.url){ app.innerHTML='<div class="card"><h2>서버 설정이 필요해요</h2><p class="mute">config.js에 Supabase 주소와 키를 넣어 주세요.</p></div>'; return; } if(db.auth && db.profiles[db.current]){ screenHome(); refreshFromServer(); if(db.dirty) schedule(500); } else screenLogin(); }).catch(()=>{ app.innerHTML='<div class="card"><h2>단어장을 불러오지 못했어요</h2><p class="mute">인터넷 연결을 확인하고 새로고침해 주세요.</p></div>'; });
+fetch('data.json',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{ WORDS=d.w; DSTART=d.d; DAYLIST=d.days||null; DAYS=DAYLIST?DAYLIST.length:DSTART.length; CV=d.cv||1; window.__dal.WORDS=WORDS; if(!CFG.url){ app.innerHTML='<div class="card"><h2>서버 설정이 필요해요</h2><p class="mute">config.js에 Supabase 주소와 키를 넣어 주세요.</p></div>'; return; } if(db.auth && db.profiles[db.current]){ screenHub(); refreshFromServer(); if(db.dirty) schedule(500); } else screenLogin(); }).catch(()=>{ app.innerHTML='<div class="card"><h2>단어장을 불러오지 못했어요</h2><p class="mute">인터넷 연결을 확인하고 새로고침해 주세요.</p></div>'; });
 }
 </script>
+<script src="grammar.js"></script>
 </body>
 </html>
