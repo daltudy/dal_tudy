@@ -67,6 +67,7 @@
 - 학생 기록: 프로필 안 `gr` 칸 {next, srs{id:{w,c,last,due,seen,r}}, wb{id:[틀린횟수,날짜]}, log, rlog, results{day:{day,date,ok,n,wrong}}, session, rsession, fsession}. 서버 SQL 변경 없음. mergeP가 DALG.merge로 gr도 합침. 단어 migrateP(cv)는 gr을 건드리지 않음.
 - 흐름: 어법 홈 → Day(개념 카드 → OX → 즉시 정답·이유·고친 형태) → 결과(틀린 문장 바로 다시 풀기). 틀리면 자동 즐겨찾기. 오늘의 복습·졸업(3연속)·14일/30일 확인 규칙은 단어와 같음. Day 수 제한 없음. 지난 Day 보기·재시험, 즐겨찾기 목록·테스트.
 - index.html이 window.DAL(app, esc, prof, save, today, shuffle, screenHub, CHECK_FIRST, CHECK_NEXT, GRAD)을 내주고 grammar.js가 window.DALG(load, home, summary, merge)를 내줌. 원본 작업 파일: /home/claude/grammar (세션 바뀌면 없음).
+- 문장 구조 표시(2026-12-06, 사용자 요청): grammar.json의 `structs`(문장 1,108개)와 item의 `si`(인덱스). 표기 `[S 주어] [V 동사] «수식어»`, 주절 + 밑줄이 속한 절만 S·V, 수식어(전치사구·분사구·관계절·to부정사 수식·부사절·삽입)는 « »로 묶어 화면에서 회색 괄호. X 문장은 고친 형태 기준. 답한 뒤 피드백과 정답 목록에만 보임(문제 화면엔 안 보임, 힌트 방지). spaCy 초안 → Claude 전수 검수(약 620문장 수정).
 - 새 과목(영어 구문·국어 문법)은 같은 OX 형식이면 grammar.js를 과목별 데이터로 일반화해서 붙이면 됨.
 
 ## 관리자 페이지 (admin.html)

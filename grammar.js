@@ -17,6 +17,12 @@ st.textContent = `
 .glist{list-style:none;margin:0;padding:0}.glist li{padding:12px 0;border-bottom:1px solid var(--line)}.glist li:last-child{border-bottom:0}
 .glist .gsent{font-size:16px}.glist .gwhy{font-size:14px;margin-top:4px}
 .glist.hide .gwhy{display:none}.glist.hide li.show .gwhy{display:block}
+.gst{font:400 15px/1.95 "Source Serif 4",Georgia,serif;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);color:var(--ink)}
+.gstl{display:block;font:700 12px "Noto Sans KR",sans-serif;color:var(--mute);margin-bottom:2px}
+.gS,.gV{font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.gS{color:var(--acc)}.gV{color:var(--ng)}
+.gS sup,.gV sup{font:900 10px "Noto Sans KR",sans-serif;margin-right:2px;display:inline-block;text-decoration:none}
+.gM{color:var(--mute)}
 .hub .btn{margin-top:12px}.hub h2{margin:0}
 .hubrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 `;
@@ -35,8 +41,12 @@ function bindBack(){ const b = app.querySelector('#gbk'); if(b) b.onclick = () =
 
 function sentHtml(id, val){ const x = G.items[id];
   return `${x.ctx ? `<p class="gctx">${esc(x.ctx)}</p>` : ''}<p class="gsent">${esc(x.pre)} <span class="ghl">${esc(val ?? x.hl)}</span> ${esc(x.post)}</p>`; }
+// 문장 구조: [S 주어] [V 동사] «수식어» 표시를 화면용으로 바꿈 (X 문장은 고친 형태 기준)
+function structHtml(x){ if(x.si == null || !G.structs || G.structs[x.si] == null) return '';
+  const h = esc(G.structs[x.si]).replace(/\[S /g, '<span class="gS"><sup>S</sup>').replace(/\[V /g, '<span class="gV"><sup>V</sup>').replace(/\]/g, '</span>').replace(/«/g, '<span class="gM">(').replace(/»/g, ')</span>');
+  return `<div class="gst"><span class="gstl">구조 · 주어(S) 동사(V), 괄호는 꾸미는 말</span>${h}</div>`; }
 function answerHtml(id){ const x = G.items[id];
-  return `${x.ans === 'O' ? '<b>정답: O</b> 맞는 표현이에요.' : `<b>정답: X</b> → <span class="gfix">${esc(x.fix)}</span>`}<div class="gwhy">${esc(x.why)}</div><span class="gsrc">${esc(x.src)}</span>`; }
+  return `${x.ans === 'O' ? '<b>정답: O</b> 맞는 표현이에요.' : `<b>정답: X</b> → <span class="gfix">${esc(x.fix)}</span>`}<div class="gwhy">${esc(x.why)}</div>${structHtml(x)}<span class="gsrc">${esc(x.src)}</span>`; }
 
 /* ---------- 기록 ---------- */
 function apply(g, id, ok, inToday, off){
@@ -195,7 +205,7 @@ function help(){
   scrollTo(0,0);
   app.innerHTML = `${back()}<div class="card pop help"><h1>어법 사용 방법</h1>
   <p class="mute">수능·모의고사 기출 어법 문장 ${Object.keys(G.items).length.toLocaleString()}개를 개념별 ${DAYS()} Day로 나눴어요.</p>
-  <h2>1. Day 흐름</h2><ul><li>개념 카드로 판단 순서를 확인해요.</li><li>문장마다 밑줄 친 부분이 어법상 맞으면 O, 틀리면 X를 눌러요.</li><li>누르자마자 정답, 이유, 고친 형태가 나와요.</li><li>회색 문장은 판단에 필요한 앞 문장이에요.</li></ul>
+  <h2>1. Day 흐름</h2><ul><li>개념 카드로 판단 순서를 확인해요.</li><li>문장마다 밑줄 친 부분이 어법상 맞으면 O, 틀리면 X를 눌러요.</li><li>누르자마자 정답, 이유, 고친 형태가 나와요.</li><li>답 아래 '구조'에는 주어(S)와 동사(V)가 표시되고, 꾸미는 말은 괄호로 묶여 있어요. 틀린 문장은 고친 형태로 보여 줘요.</li><li>회색 문장은 판단에 필요한 앞 문장이에요.</li></ul>
   <h2>2. 틀린 문장</h2><ul><li>틀린 문장은 자동으로 즐겨찾기에 들어가요.</li><li>결과 화면에서 틀린 문장만 바로 다시 풀 수 있어요.</li></ul>
   <h2>3. 오늘의 복습</h2><ul><li>즐겨찾기 문장이 매일 나와요. 오늘의 복습에서 3번 연속 맞히면 매일 복습에서는 빠져요.</li><li>맞힌 문장은 14일 뒤, 그다음엔 30일 뒤에 한 번씩 다시 확인해요.</li></ul>
   <h2>4. 하루 공부량</h2><ul><li>Day 수 제한은 없어요. 중간에 나가도 '이어서 하기'로 계속할 수 있어요.</li></ul></div>`;
