@@ -17,7 +17,7 @@ jobs:
           if [ -z "$URL" ]; then echo "config.js not set yet"; exit 0; fi
           H=(-H "apikey: $KEY" -H "Content-Type: application/json")
           if [[ "$KEY" == eyJ* ]]; then H+=(-H "Authorization: Bearer $KEY"); fi
-          curl -fsS -X POST "${URL%/}/rest/v1/rpc/ping" "${H[@]}" -d '{}'
+          curl -fsS --retry 5 --retry-delay 60 --retry-all-errors --max-time 30 -X POST "${URL%/}/rest/v1/rpc/ping" "${H[@]}" -d '{}'
       - name: Keep repository active (scheduled workflows stop after 60 idle days)
         run: |
           date -u +%FT%TZ > .keepalive
